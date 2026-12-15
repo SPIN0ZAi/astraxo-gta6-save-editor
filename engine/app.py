@@ -2040,11 +2040,11 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, playtime=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies or tattoos or barber:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos or barber or playtime:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
@@ -2063,7 +2063,8 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
                **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}),
-               **({'tattoos': tattoos} if tattoos else {}), **({'barber': barber} if barber else {}))
+               **({'tattoos': tattoos} if tattoos else {}), **({'barber': barber} if barber else {}),
+               **({'playtime': playtime} if playtime else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -2233,7 +2234,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, playtime=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -2260,12 +2261,13 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
     data, tt_n = _tattoos_apply(data, tattoos, pol)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
     data, bb_n = _barber_apply(data, barber)   # 2026-12-14: hair, beards, brows and lashes by name, Save Garage's Barber, Trial
+    data, pt_n = _playtime_apply(data, playtime)
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not pt_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
+    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or pt_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -2852,6 +2854,31 @@ def _completion_apply(data, pick):
 # optional 'trophies' [ids] sets the progress behind the chosen ones, after every other change of the same Prepare, so
 # what another change already did is left as it is. The game gives the trophy, never the editor. All or nothing:
 # 'trophy_<code>' refuses the Prepare and names the trophy.
+def playtime_read(slot_file):
+    """/api/playtime: Total, Lucia and Jason hours played in this save (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    import playtime
+    try:
+        return playtime.read(_slot_bytes(slot))
+    except playtime.PlaytimeError as e:
+        raise Fail('playtime_' + str(e), e.detail)
+
+
+def _playtime_apply(data, edits):
+    if not edits:
+        return data, 0
+    import playtime
+    try:
+        out, plog = playtime.apply(data, edits)
+    except playtime.PlaytimeError as e:
+        raise Fail('playtime_' + str(e), e.detail)
+    for x in plog:
+        log('Playtime (Trial): owner %s %s ms -> %s ms' % (x['owner'], x['from_ms'], x['to_ms']))
+    return out, len(plog)
+
+
 def trophies_read(slot_file):
     """/api/trophies: every trophy by name with its state in this save (read only)."""
     slot = _find_slot(slot_file)
@@ -7569,7 +7596,8 @@ class H(BaseHTTPRequestHandler):
                 tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
                 tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)
                 bb = body.get('barber') or None      # 2026-12-14 Trial: hair by name (Save Garage's barber.py)
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb))})
+                pt = body.get('playtime') or None    # played hours per owner (total / lucia / jason)
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, pt))})
             if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)
                 return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))
             if path == '/api/completion_again':  # the finished lines that would still change (read only)
@@ -7578,6 +7606,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, completion_tab.preview(_completion_raw(body.get('slot')), body.get('pick')))
             if path == '/api/trophies':          # 2026-12-10 Trial: the 55 trophies by name and their state, read only
                 return self._send(200, trophies_read(body.get('slot')))
+            if path == '/api/playtime':          # played hours (Total, Lucia, Jason), read only
+                return self._send(200, playtime_read(body.get('slot')))
             if path == '/api/pocket':            # 2026-12-08 Trial: Save Garage's pocket items (Adrenaline, Zombix ...), read only
                 return self._send(200, pocket_read(body.get('slot')))
             if path == '/api/tattoos':           # 2026-12-13 Trial: Save Garage's tattoos, each character's by name, read only
