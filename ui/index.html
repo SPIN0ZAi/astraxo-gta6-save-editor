@@ -8,12 +8,40 @@
   <title>AstraXO · GTA VI Save Editor</title>
   <link rel="icon" type="image/png" href="astraxo-mark.png">
   <script>if (window.top !== window.self) document.documentElement.className += ' in-frame' + (/[?&]live=1(&|$)/.test(location.search) ? ' live-bg' : '');</script>
+  <script>
+  // 2026-12-16: a file of this page that did not arrive (a very busy PC: its connection was refused). The page would open without
+  // that part (the Outfits, for one) and say nothing. So it loads again by itself, three times at most; then a line at the top
+  // says so, with a button. Only the files named here count: app.js asks for more on its own, and not every build has those
+  (() => {
+    const gone = [], KEY = 'axo.missing', MORE = 3;
+    const tries = n => { try { if (n === undefined) return Number(sessionStorage.getItem(KEY)) || 0; if (n) sessionStorage.setItem(KEY, n); else sessionStorage.removeItem(KEY); return n; } catch { return MORE; } };
+    const TEXT = {en:['Part of the editor did not load. Your PC is very busy right now.', 'Load again'], de:['Ein Teil des Editors wurde nicht geladen. Dein PC ist gerade sehr beschäftigt.', 'Neu laden'],
+      es:['Una parte del editor no se cargó. Tu PC está muy ocupado ahora.', 'Cargar de nuevo'], fr:['Une partie de l’éditeur ne s’est pas chargée. Ton PC est très occupé.', 'Recharger'],
+      ru:['Часть редактора не загрузилась. ПК сейчас очень занят.', 'Загрузить снова'], zh:['编辑器有一部分没有加载。你的电脑现在很忙。', '重新加载'],
+      ja:['エディターの一部を読み込めませんでした。PCがとても混み合っています。', '再読み込み'], ko:['편집기 일부를 불러오지 못했습니다. PC가 지금 매우 바쁩니다.', '다시 불러오기'],
+      'zh-TW':['編輯器有一部分沒有載入。你的電腦現在很忙。', '重新載入'], 'pt-BR':['Uma parte do editor não carregou. Seu PC está muito ocupado agora.', 'Carregar de novo']};
+    addEventListener('error', e => { const x = e.target; if (x?.matches?.('script[defer][src],link[rel=stylesheet]')) gone.push(x.getAttribute('src') || x.getAttribute('href')); }, true);
+    addEventListener('load', () => {
+      if (!gone.length) { tries(0); return; }
+      const n = tries();
+      if (MORE > n && tries(n + 1) === n + 1) { setTimeout(() => location.reload(), 700 * (n + 1)); return; }
+      tries(0);
+      let lang = 'en'; try { lang = localStorage.getItem('gta6-save-editor.language') || 'en'; } catch { /* Storage may be disabled. */ }
+      const [says, again] = TEXT[lang] || TEXT.en, bar = document.createElement('div'), b = document.createElement('button');
+      bar.id = 'load-gone'; bar.setAttribute('role', 'alert'); bar.dataset.files = gone.join(' '); bar.textContent = says;
+      bar.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;max-width:min(720px,92vw);padding:12px 18px;border:1px solid #ff5c9d;border-radius:14px;background:#241038;color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 12px 40px #0009';
+      b.type = 'button'; b.textContent = again; b.style.cssText = 'padding:8px 16px;border:0;border-radius:10px;background:#ff3d8b;color:#fff;font:700 14px system-ui,sans-serif;cursor:pointer';
+      b.addEventListener('click', () => location.reload()); bar.append(b); document.body.append(bar);
+    });
+  })();
+  </script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="catalog.css">
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="outfit-studio.css">
   <link rel="stylesheet" href="share.css">
   <link rel="stylesheet" href="share-parts.css">
+  <link rel="stylesheet" href="share-post.css">
   <link rel="stylesheet" href="browse.css">
   <link rel="stylesheet" href="cats.css">
   <link rel="stylesheet" href="cars.css">
@@ -21,20 +49,45 @@
   <link rel="stylesheet" href="outfits.css">
   <link rel="stylesheet" href="garage-page.css">
   <link rel="stylesheet" href="money-page.css">
+  <link rel="stylesheet" href="npcwear.css">
+  <link rel="stylesheet" href="maskwheel.css">
+  <link rel="stylesheet" href="codes.css">
   <link rel="stylesheet" href="careditor.css">
+  <link rel="stylesheet" href="takeout.css">
+  <link rel="stylesheet" href="radio.css">
+  <link rel="stylesheet" href="testing.css">
+  <link rel="stylesheet" href="player-page.css">
+  <link rel="stylesheet" href="body3d/stage.css">
+  <link rel="stylesheet" href="body-page.css">
+  <link rel="stylesheet" href="body-more.css">
+  <link rel="stylesheet" href="sgkey.css">
   <script defer src="i18n.js"></script>
   <script defer src="locales.js"></script>
+  <script defer src="outfit-studio.locales.js"></script>
   <script defer src="ps5-paths.js"></script>
   <script defer src="mock.js"></script>
   <script defer src="completion.js"></script>
+  <script defer src="completion-127.locales.js"></script>
   <script defer src="stage3d.locales.js"></script>
   <script defer src="stage3d.js"></script>
+  <script defer src="stage3d-fit.js"></script>
   <script defer src="car3d.locales.js"></script>
+  <script defer src="carfit.locales.js"></script>
+  <script defer src="carfit.js"></script>
   <script defer src="car3d.js"></script>
+  <script defer src="car-stance.locales.js"></script>
+  <script defer src="car-stance.js"></script>
   <script defer src="careditor.locales.js"></script>
+  <script defer src="car-wraps.locales.js"></script>
+  <script defer src="car-wraps.js"></script>
   <script defer src="careditor.js"></script>
+  <script defer src="outfit-catalog.js"></script>
   <script defer src="outfit-stage.js"></script>
   <script defer src="outfit-studio.js"></script>
+  <script defer src="share-post.locales.js"></script>
+  <script defer src="share-post.js"></script>
+  <script defer src="qr.js"></script>
+  <script defer src="share-pic.js"></script>
   <script defer src="share.js"></script>
   <script defer src="share-parts.js"></script>
   <script defer src="popcard.js"></script>
@@ -43,7 +96,35 @@
   <script defer src="garage-page.locales.js"></script>
   <script defer src="garage-page.js"></script>
   <script defer src="money-page.locales.js"></script>
+  <script defer src="transfer-127.locales.js"></script>
+  <script defer src="vehicles-127.locales.js"></script>
+  <script defer src="look-parts.locales.js"></script>
+  <script defer src="look-parts.js"></script>
+  <script defer src="world-127.locales.js"></script>
+  <script defer src="barber-127.locales.js"></script>
   <script defer src="money-page.js"></script>
+  <script defer src="takeout.locales.js"></script>
+  <script defer src="takeout.js"></script>
+  <script defer src="radio.locales.js"></script>
+  <script defer src="radio.js"></script>
+  <script defer src="testing.locales.js"></script>
+  <script defer src="testing.js"></script>
+  <script defer src="player-127.locales.js"></script>
+  <script defer src="player-page.js"></script>
+  <script defer src="body-page.locales.js"></script>
+  <script defer src="body-more.locales.js"></script>
+  <script defer src="body-code.js"></script>
+  <script defer src="body-tattoos.js"></script>
+  <script defer src="body-share.js"></script>
+  <script defer src="body-page.js"></script>
+  <script defer src="npcwear.locales.js"></script>
+  <script defer src="npcwear.js"></script>
+  <script defer src="maskwheel.locales.js"></script>
+  <script defer src="maskwheel.js"></script>
+  <script defer src="codes.locales.js"></script>
+  <script defer src="codes.js"></script>
+  <script defer src="sgkey.locales.js"></script>
+  <script defer src="sgkey.js"></script>
   <script defer src="app.js"></script>
   <script defer src="galaxy.js"></script>
 </head>

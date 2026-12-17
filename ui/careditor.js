@@ -66,12 +66,12 @@
     const ids = raw.ids || {}, byHash = new Map(); for (const [id, [h]] of Object.entries(ids)) if (!byHash.has(h)) byHash.set(h, id);
     const bikes = new Set(raw.bikes || []), bikeWords = new Set(), carWords = new Set(); for (const m of Object.keys(cars)) for (const ws of Object.values(cars[m])) for (const w of ws) (bikes.has(m) ? bikeWords : carWords).add(w);
     const names = Object.assign({}, raw.names); for (const [w, x] of Object.entries(raw.hwords || {})) names[w] = x[1];
-    return {home, cars, kinds, mount, ids, byHash, bikes, bikeWords, carWords, names, hwords: raw.hwords || {}, places: raw.places || {}, bones: raw.bones || {}, finishes: (raw.finishes || []).map(f => ({...f, n: f.n.replace('Colour', 'Color')})).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true})), looks: raw.looks || [], ready: raw.ready || {}, stats: raw.stats || {}, draws: new Set(chunk(raw.draws)), models: raw.models || {}, donors: new Map()};
+    return {home, cars, kinds, mount, ids, byHash, bikes, bikeWords, carWords, names, hwords: raw.hwords || {}, places: raw.places || {}, bones: raw.bones || {}, finishes: (raw.finishes || []).map(f => ({...f, n: f.n.replace('Colour', 'Color')})).sort((a, b) => a.n.localeCompare(b.n, 'en', {numeric: true})), looks: raw.looks || [], ready: raw.ready || {}, stats: raw.stats || {}, draws: new Set(chunk(raw.draws)), models: raw.models || {}, donors: new Map(), fit: {more: raw.more || {}, placesOf: raw.placesOf || {}, kept: raw.kept || {}, base: raw.base || {}, handlingPlaces: raw.handlingPlaces || [], dmg: new Set(chunk(raw.dmg || '')), made: raw.made || {}, xnames: raw.xnames || {}, bonehash: raw.bonehash || [], shapePlaces: raw.shapePlaces || null, drops: raw.drops || {}, maxWords: raw.maxWords || 0, proven: raw.proven || null, neverForeign: raw.neverForeign || '', policeKit: raw.policeKit || {}}};   // HOOK fit
   }
   function load(h) {
     if (D) return Promise.resolve();
     return busy ||= (async () => {
-      try { const raw = await h.request('careditor', {}); if (!raw || !raw.ok) throw new Error(raw?.error || 'data'); D = index(raw); why = ''; }
+      try { const raw = await h.request('careditor', {}); if (!raw || !raw.ok) throw new Error(raw?.error || 'data'); D = index(raw); why = ''; window.CarFit?.setGeo(raw.geo); window.CarFit?.setSkeleton(raw.bones, raw.bonehash);   /* HOOK fit */ }
       catch (e) { why = String(e?.detail || e?.message || e); }
       busy = null;
     })();
@@ -93,27 +93,40 @@
     return need.every(bit) ? 'fits' : 'maybe';
   }
   // engine/car_editor.py may(), the same answers: '' when the part may go on
+  // engine car_editor.own: a body variant has its base model's lists (the Elegy widebody 88093e1b), car_own_more.json adds own words
+  function ownMore(hash, s, w) {
+    const m = (D.fit.base || {})[hash] || hash, more = ((D.fit.more || {})[m] || {})[s] || '';
+    if (m !== hash && (D.cars[m]?.[s] || []).includes(w)) return true;
+    for (let i = 0; i < more.length; i += 8) if (more.slice(i, i + 8) === w) return true;
+    return false;
+  }
   function mayNot(c, w, at) {
     const s = D.home.get(w);
     if (!s) return 'unknown';
-    if (NEVER.test(s)) return 'never';
+    if (NEVER.test(s)) {                                               // HOOKS wraps: a body colour of the game's common colours (engine car_editor.may)
+      if (!/^paint[123]_colour$/.test(s) || !(E.wrapsColours || new Set()).has(w)) return 'never';
+      return c.factory.get(s) === w || !AIR.includes(c.kind) ? '' : 'own_only';
+    }
     if (c.factory.get(s) === w) return '';
     if (AIR.includes(c.kind)) return 'own_only';
-    if ((D.cars[c.hash]?.[s] || []).includes(w)) return '';
+    if ([...at.values()].some(x => x !== w && (D.fit.policeKit || {})[x] === s)) return 'police_kit';   // engine car_editor.may: a police car keeps its kit
+    if ((D.cars[c.hash]?.[s] || []).includes(w) || ownMore(c.hash, s, w)) return '';
     if (OWN_ONLY.includes(c.kind)) return 'own_only';
     if (NOT_FOREIGN.test(s)) return 'not_foreign';
     if (SHELLS.includes(s) && SHELLS.some(x => at.has(x) && at.get(x) !== w)) return 'shell';
     const bike = D.bikes.has(c.hash), bw = D.bikeWords.has(w), cw = D.carWords.has(w) || !bw;
-    return bike !== bw && (bike || !cw) ? 'bike' : '';
+    if (bike !== bw && (bike || !cw)) return 'bike';
+    return (window.CarFit && window.CarFit.why({cars: D.cars, draws: D.draws, ...D.fit}, c.hash, s, w, [...at.keys()].filter(p => p !== s).length, [...at.values()])) || '';   // HOOK fit: engine car_editor.may
   }
-  const axle = s => /^(wheel_(?:width|size|rim_size|spacing|camber))(_front|_rear)?$/.exec(s);
+  const axle = s => /^(wheel_(?:width|size|rim_size|spacing|camber)|suspension)(_front|_rear)?$/.exec(s);   // HOOK stance: suspension too
   const clash = (a, b) => { const x = axle(a), y = axle(b); return !!x && !!y && a !== b && x[1] === y[1] && (!x[2] || !y[2]); };
 
   // ---- the car that is open
-  const E = {h: null, el: null, id: '', own: '', tab: 'car', open: '', q: '', page: 1, side: 'mine', sideQ: '', fit: true, donor: '', foreign: '', hist: [], redo: [], base: new Map(), stage: null, stageEl: null, only: false, colour: '', code: '', focusWas: null, down: ''};
+  const E = {h: null, el: null, id: '', own: '', tab: 'car', open: '', q: '', page: 1, side: 'mine', sideQ: '', fit: true, donor: '', foreign: '', hist: [], redo: [], base: new Map(), stage: null, stageEl: null, only: false, colour: '', code: '', focusWas: null, down: '', back: null, said: ''};
   const key = () => (E.own ? 'own:' + E.own : E.id);
   const T = (k, v) => { const all = window.CAREDITOR_COPY || {}, s = (all[E.h?.lang] || {})[k] ?? (all.en || {})[k] ?? k; return v ? String(s).replace(/\{(\w+)\}/g, (m, x) => (x in v ? v[x] : m)) : s; };
   const esc = s => E.h.esc(s);
+  const W = (k, v) => (E.h.word ? E.h.word(k, v) : '') || '';      // a word of the editor's own list (ui/locales.js): the Car Studio's notes and credits
   const itemOf = id => E.h.items().find(x => x.id === id) || null;
   // everything the page needs of the open car: what is on it (now), what the factory put there, what is picked (at: with the picks)
   function car() {
@@ -145,7 +158,8 @@
   const carbon = n => cap(String(n || '').replace(/(^| )(histr|offr)\b ?/gi, '$1').replace(/\b(Large )?(Twill Weave |Plain |Forged )?(Gloss|Dry|Matte) Carbon\b/gi, (m, big, weave, fin) => { const x = String(weave || '').trim().toLowerCase(); return `${x === 'forged' ? 'Forged carbon' : x === 'plain' ? 'Plain carbon' : 'Carbon'}${big ? ', large' : ''}, ${/gloss/i.test(fin) ? 'gloss' : 'matte'}`; }).trim());
   const nameOf = (c, w) => (c && E.h.partOf(c.item, w)) || carbon(D.names[w]) || (c && isOwn(c, w) ? T('option', {n: D.cars[c.hash][D.home.get(w)].indexOf(w) + 1}) : '');
   const carName = h => { if (!D.called) { const by = new Map(E.h.items().map(i => [i.id, i.game || i.name])); D.called = new Map([...Object.entries(D.models), ...[...D.byHash].filter(([, id]) => by.get(id)).map(([x, id]) => [x, by.get(id)])]); } return D.called.get(h) || ''; };
-  const fullName = (c, w) => nameOf(c, w) || (carName(donorsOf(w)[0]) ? T('fromCar', {car: carName(donorsOf(w)[0])}) : T('otherPart'));
+  const wrapName = w => { for (const p of (E.wrapsData && E.wrapsData.places) || []) for (const r of [...(p[3] || []), ...(p[4] || [])]) if (r[0] === w && r[1]) return r[1]; return ''; };   // HOOKS wraps
+  const fullName = (c, w) => nameOf(c, w) || wrapName(w) || (carName(donorsOf(w)[0]) ? T('fromCar', {car: carName(donorsOf(w)[0])}) : T('otherPart'));
   function sorted(c, ws) {                                            // numbers in order, the rest as the game lists them
     const rows = ws.map((w, i) => { const n = String(nameOf(c, w) || ''); return {w, i, k: n.replace(/[-+]?\d+(\.\d+)?/g, '#'), v: (n.match(/[-+]?\d+(\.\d+)?/g) || []).map(Number)}; }), first = new Map(); for (const r of rows) if (!first.has(r.k)) first.set(r.k, r.i);
     return rows.sort((a, b) => first.get(a.k) - first.get(b.k) || a.v.reduce((r, x, i) => r || x - (b.v[i] || 0), 0) || a.i - b.i).map(x => x.w);
@@ -231,18 +245,23 @@
   const presets = () => { try { const j = JSON.parse(localStorage.getItem(PRE) || '[]'); return Array.isArray(j) ? j.filter(p => p && typeof p.name === 'string' && HEX.test(p.model || '') && Array.isArray(p.w) && p.w.length && p.w.every(w => HEX.test(w))) : []; } catch { return []; } };
   const keepPresets = l => { try { localStorage.setItem(PRE, JSON.stringify(l.slice(0, 200))); return true; } catch { return false; } };
   const rimOn = c => (c.own ? c.own.rim : c.item.studio?.rim);       // a car without a wheel gets none (the engine's rule)
-  const presetOf = c => [...c.at].filter(([p, w]) => w && w !== c.factory.get(p) && (p === 'rims' || !HIDE.test(p)) && !/^plate_/.test(p)).map(([, w]) => w).slice(0, 60);
-  function applyWords(c, ws, whole = true) {                          // {n on, out left out}
-    let out = 0; const rims = E.h.rims(), seen = new Set(), todo = [], at = new Map(c.at);
+  const presetOf = c => [...c.at].filter(([p, w]) => w && w !== c.factory.get(p) && (p === 'rims' || /^paint[123]_colour$/.test(p) || !HIDE.test(p)) && !/^plate_/.test(p)).map(([, w]) => w).slice(0, 60);
+  function applyWords(c, ws, whole = true) {                          // {n on, out left out, why {reason: how many}}
+    let out = 0; const rims = E.h.rims(), seen = new Set(), todo = [], at = new Map(c.at), why = {}, no = k => { out++; why[k] = (why[k] || 0) + 1; };
     for (const w of ws) {
       const p = D.home.get(w), own = p === 'livery' && (c.item.studio?.paints || []).includes(w);
-      if (p === 'rims') { if (rimOn(c) && rims.some(r => r.h === w)) todo.push(['rims', w]); else out++; continue; }
-      if (!p || seen.has(p) || [...seen].some(x => clash(x, p)) || (mayNot(c, w, at) && !own)) { out++; continue; }
+      if (p === 'rims') { if (rimOn(c) && rims.some(r => r.h === w)) todo.push(['rims', w]); else no('rim'); continue; }
+      if (!p) { no('unknown'); continue; }
+      if (seen.has(p) || [...seen].some(x => clash(x, p))) { no('twice'); continue; }
+      const m = own ? '' : mayNot(c, w, at); if (m) { no(m); continue; }
       seen.add(p); at.set(p, w); todo.push([p, w]);
     }
     if (todo.length) edit(s => { for (const [p, w] of todo) if (p === 'rims') s.r = w; else setPart(c, p, w, s); }, {whole});
-    return {n: todo.length, out};
+    return {n: todo.length, out, why};
   }
+  // which parts of a code were left out and why, in one line (the old Car Studio's way told it too)
+  const WHY = {unknown: 'whyUnknown', never: 'whyNever', own_only: 'whyOwnOnly', not_foreign: 'whyNotForeign', shell: 'whyShell', bike: 'whyBike', twice: 'whyTwice', rim: 'whyRim', police_kit: 'whyPoliceKit', no_place: 'whyNoPlace', too_many: 'whyTooMany'};
+  const leftOut = r => (r.out ? T('leftOut', {list: Object.entries(r.why || {}).map(([k, n]) => `${T(WHY[k] || 'whyUnknown')} (${n})`).join('; ')}) : '');
   async function codes() {
     if (window.SGShareCode && window.SGShareData) return window.SGShareCode;
     for (const f of ['sg3d/sharecode2-data.js', 'sg3d/sharecode2.js']) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = ok; s.onerror = no; document.head.append(s); });
@@ -279,14 +298,15 @@
     const mine = E.h.mine(), q = E.h.norm(E.sideQ), all = E.side === 'all';
     const row = (item, own, name, sub) => { const k = own ? 'own:' + own : item.id, on = k === key(); return `<button type="button" class="ce-car${on ? ' on' : ''}" data-ce="car" data-id="${esc(item.id)}" data-own="${esc(own)}" aria-pressed="${on}"><span class="ce-pic">${pic(item)}</span><span class="ce-txt"><b>${esc(name)}</b><small>${esc(sub)}</small></span>${changes(k) ? `<i class="ce-dot" title="${esc(T('edited'))}"></i>` : ''}</button>`; };
     const cars = all ? E.h.items().filter(x => x.studio && (!q || E.h.norm(`${x.game || ''} ${x.name} ${x.maker || ''}`).includes(q))) : mine.filter(m => !q || E.h.norm(`${m.name} ${m.plate} ${m.where}`).includes(q));
+    if (all && E.id && !E.own && !q) { const i = cars.findIndex(x => x.id === E.id); if (i > 0) cars.unshift(...cars.splice(i, 1)); }      // opened by Modify: that car first
     const rows = all ? cars.slice(0, 80).map(x => row(x, '', x.game || x.name, [E.h.cls(x.cls), x.maker].filter(Boolean).join(' · '))).join('') : cars.map(m => row(m.item, m.k, m.name, [/^BOB +RU *$/.test(m.plate || '') ? '' : m.plate, m.where].filter(Boolean).join(' · '))).join('');
     return `<div class="ce-side-tabs" role="tablist"><button type="button" role="tab" id="ce-s-mine" data-ce="side" data-v="mine" aria-selected="${!all}">${esc(T('yourCars'))} <small>${mine.length}</small></button><button type="button" role="tab" id="ce-s-all" data-ce="side" data-v="all" aria-selected="${all}">${esc(T('allCars'))}</button></div>
       <label class="ce-find">${IC.search}<input id="ce-side-q" type="search" value="${esc(E.sideQ)}" placeholder="${esc(T('findCar'))}" aria-label="${esc(T('findCar'))}" autocomplete="off" spellcheck="false"></label>${all ? `<p class="ce-hint">${esc(T('allNote'))}</p>` : ''}
       <div class="ce-cars" id="ce-cars">${rows || `<p class="ce-none">${esc(T(all || q ? 'noneFound' : 'noCars'))}</p>`}${cars.length > 80 && all ? `<p class="ce-none">${esc(T('typeMore', {n: cars.length - 80}))}</p>` : ''}</div>`;
   }
   const gradeChip = g => (!g || g === 'own' ? '' : `<em class="ce-g ${g}">${esc(T(g === 'fits' ? 'gFits' : g === 'set' ? 'gSet' : 'gMaybe'))}</em>`);
-  const optBtn = (p, w, label, sub, on, g = '') => `<button type="button" class="ce-opt${on ? ' on' : ''}" data-ce="part" data-p="${esc(p)}" data-w="${esc(w)}" aria-pressed="${on}"><b>${esc(label)}</b>${sub || (g && g !== 'own') ? `<small>${sub ? `<span>${esc(sub)}</span>` : ''}${gradeChip(g)}</small>` : ''}</button>`;
-  const rowBox = (id, p, label, value, small, open, set, body) => `<section class="ce-row${open ? ' open' : ''}${set ? ' set' : ''}"><button type="button" class="ce-row-b" id="ce-r-${esc(id)}" data-ce="open" data-p="${esc(p)}" aria-expanded="${open}"><b>${esc(label)}</b><span>${esc(value)}${small ? `<small>${esc(small)}</small>` : ''}</span><i aria-hidden="true">${IC.down}</i></button>${open ? body() : ''}</section>`;
+  const optBtn = (p, w, label, sub, on, g = '', trial = false) => `<button type="button" class="ce-opt${on ? ' on' : ''}" data-ce="part" data-p="${esc(p)}" data-w="${esc(w)}" aria-pressed="${on}"><b>${esc(label)}${trial ? ' ' + chip() : ''}</b>${sub || (g && g !== 'own') ? `<small>${sub ? `<span>${esc(sub)}</span>` : ''}${gradeChip(g)}</small>` : ''}</button>`;
+  const rowBox = (id, p, label, value, small, open, set, body, trial = false) => `<section class="ce-row${open ? ' open' : ''}${set ? ' set' : ''}"><button type="button" class="ce-row-b" id="ce-r-${esc(id)}" data-ce="open" data-p="${esc(p)}" aria-expanded="${open}"><b>${esc(label)}${trial ? ' ' + chip() : ''}</b><span>${esc(value)}${small ? `<small>${esc(small)}</small>` : ''}</span><i aria-hidden="true">${IC.down}</i></button>${open ? body() : ''}</section>`;
   const finder = label => `<label class="ce-find">${IC.search}<input id="ce-q" type="search" value="${esc(E.q)}" placeholder="${esc(label)}" aria-label="${esc(label)}" autocomplete="off" spellcheck="false"></label>`;
   const moreBtn = n => (n > 0 ? `<button type="button" class="ce-more" data-ce="page">${IC.down}<span>${esc(T('showMore', {n}))}</span></button>` : '');
   const none = k => `<p class="ce-none">${esc(T(k))}</p>`, hint = (k, v) => `<p class="ce-hint">${esc(T(k, v))}</p>`;
@@ -301,25 +321,29 @@
   function rowHtml(c, p) {
     const w = c.at.get(p) || '', now = c.now.get(p) || '', fac = c.factory.get(p) || '', away = w && w !== fac && !isMine(c, w);
     const text = !w ? T('nothing') : w === fac ? [T('factory'), nameOf(c, w)].filter(Boolean).join(' · ') : fullName(c, w);
+    const st = c.ours.get(p)?.[1], stL = (st?.opts || []).map(o => o[0]).filter(x => x !== now), mark = st ? E.h.okMarks(st.ok, stL) : null, tr = x => !!mark && stL.includes(x) && mark.trial(x);
     return rowBox(p, p, placeText(c, p), text, away && nameOf(c, w) ? carName(donorsOf(w)[0]) : '', E.open === p, w !== now, () => {
-      const own = sorted(c, c.air ? (c.ours.get(p)?.[1].opts || []).map(o => o[0]) : D.cars[c.hash]?.[p] || []), first = [];
+      // the car's own parts and the Car Studio's list of this place (1.2.7: one car editor, the old dialog's parts are here too)
+      const own = sorted(c, [...new Set([...(c.air ? [] : D.cars[c.hash]?.[p] || []), ...(st?.opts || []).map(o => o[0])])]), first = [];
       if (fac) first.push(optBtn(p, '', T('factory'), nameOf(c, fac), w === fac));
       else first.push(optBtn(p, now ? '' : '-', T('nothing'), T('factory'), !w));
       if (now && now !== fac) first.push(optBtn(p, '-', T('asItIs'), fullName(c, now), w === now));
       const names = own.map(x => nameOf(c, x)), list = own.filter(x => x !== fac && x !== now), other = E.foreign === p && canOther(c, p) ? foreignOf(c, p) : null;
       const q = E.h.norm(E.q), hits = other && other.filter(([x]) => !q || E.h.norm(`${nameOf(null, x)} ${donorsOf(x).slice(0, 6).map(carName).join(' ')}`).includes(q));
-      return `<div class="ce-opts" role="group" aria-label="${esc(placeText(c, p))}">${first.join('')}${list.map(x => optBtn(p, x, nameOf(c, x), names.filter(n => n === nameOf(c, x)).length > 1 ? T('option', {n: own.indexOf(x) + 1}) : '', w === x)).join('')}</div>
+      return `<div class="ce-opts" role="group" aria-label="${esc(placeText(c, p))}">${first.join('')}${list.map(x => optBtn(p, x, nameOf(c, x), names.filter(n => n === nameOf(c, x)).length > 1 ? T('option', {n: own.indexOf(x) + 1}) : '', w === x, '', tr(x))).join('')}</div>
+        ${p === 'tyres_sidewall_sticker' && W('stLetterNote') ? `<p class="ce-hint">${esc(W('stLetterNote'))}</p>` : ''}
         ${[...own, w].some(x => D.draws.has(x)) || /^respray_ext_(bonnet|roof|mirrors|bumper_[fr]|spoiler_body)$|exh_tips|brake_caliper|^suspension/.test(p) ? '' : hint('noDraw')}
         ${canOther(c, p) ? `<button type="button" class="ce-more${other ? ' on' : ''}" data-ce="foreign" data-p="${esc(p)}" aria-expanded="${!!other}">${IC.merge}<span>${esc(T('fromOthers'))}</span></button>` : ''}
         ${other ? `${finder(T('findPart'))}<div class="ce-opts" id="ce-hits">${hits.slice(0, E.page * ONE_PAGE).map(([x, g]) => { const n = nameOf(null, x), from = carName(donorsOf(x)[0]); return optBtn(p, x, n || from || T('otherPart'), n ? from : '', w === x, g); }).join('') || none('noneFound')}</div>${moreBtn(hits.length - E.page * ONE_PAGE)}` : ''}`;
-    });
+    }, !!mark?.none);
   }
   const GROUP_NOTE = {other: 'otherNote', unseen: 'unseenNote', fit: 'fitNote', handling: 'handNote'};
-  function groupsHtml(c, tab) {
-    const all = c.places.filter(p => whereOf(p)[0] === tab), extra = [];
-    if (!c.air && !OWN_ONLY.includes(c.kind)) for (const p of tab === 'wheels' ? FIT : tab === 'car' ? HANDLING.map(k => D.kinds[k]?.s) : []) if (p && !all.includes(p)) extra.push(p);
+  function groupsHtml(c, tab, skip) {
+    const card = tab === 'wheels' && stanceHtml(c) ? new Set(window.CarStance.PLACES) : null;   // HOOK stance: the card has these
+    const all = c.places.filter(p => whereOf(p)[0] === tab && !(card && card.has(p))), extra = [];
+    if (!c.air && !OWN_ONLY.includes(c.kind)) for (const p of tab === 'wheels' ? FIT : tab === 'car' ? HANDLING.map(k => D.kinds[k]?.s) : []) if (p && !all.includes(p) && !(card && card.has(p))) extra.push(p);
     const group = p => { const g = whereOf(p)[1]; return g === 'other' && !placeName(p) && !(D.cars[c.hash]?.[p] || []).some(w => D.draws.has(w) || D.names[w]) ? 'unseen' : g; };
-    return GROUPS[tab].map(g => { const ps = [...all, ...extra].filter(p => group(p) === g && p !== 'livery').sort((a, b) => !placeName(a) - !placeName(b) || placeText(c, a).localeCompare(placeText(c, b)));
+    return GROUPS[tab].map(g => { const ps = [...all, ...extra].filter(p => group(p) === g && p !== 'livery' && !(skip && skip.has(p))).sort((a, b) => !placeName(a) - !placeName(b) || placeText(c, a).localeCompare(placeText(c, b)));
       return ps.length ? `<h3>${esc(T('g_' + g))}<small>${ps.length}</small></h3>${GROUP_NOTE[g] ? hint(GROUP_NOTE[g]) : ''}${ps.map(p => rowHtml(c, p)).join('')}` : ''; }).join('');
   }
   const finishNow = c => D.finishes.find(f => f.p === PAINT3.map(p => c.now.get(p)).join('')) || null;
@@ -328,10 +352,15 @@
     car(c) {
       const st = D.stats[c.hash] || {}, rank = (k, v) => { const l = (D.rank ||= {})[k] ||= Object.values(D.stats).map(x => x[k]).filter(x => typeof x === 'number').sort((a, b) => a - b); return Math.max(3, Math.round(100 * l.filter(x => x < v).length / Math.max(1, l.length - 1))); };
       const bars = STATS.filter(([k]) => typeof st[k] === 'number').map(([k, n, u, d]) => `<div class="ce-bar"><span>${esc(n)}</span><i><b style="width:${Math.min(100, rank(k, st[k]))}%"></b></i><em>${esc(Number(st[k].toFixed(d)).toLocaleString('en-US') + u)}</em></div>`).join('');
-      const a = E.h.armour(E.id, E.own), on = c.s.b || (a ? String(a.level) : '');
-      const arm = a ? `<h3>${esc(T('armour'))}</h3><div class="ce-seg" role="group" aria-label="${esc(T('armour'))}">${[['0', 'armOff'], ['1', 'armOn'], ['2', 'armMax']].map(([v, l]) => `<button type="button" data-ce="arm" data-v="${v}" aria-pressed="${on === v}">${esc(T(l))}</button>`).join('')}</div>` : '';
-      return `<div class="ce-card ce-sum"><span class="ce-pic">${pic(c.item)}</span><div><b>${esc(c.item.game || c.item.name)}</b><small>${esc([E.h.cls(c.item.cls), c.item.maker].filter(Boolean).join(' · '))}</small><small>${esc(T('lists', {n: c.places.length}))}</small></div></div>
-        <div class="ce-acts">${btn('carbon', 'brush', T('carbonAll'), '', c.air || !carbonOf(c).length ? 'disabled' : '')}${btn('stock', 'car', T('allFactory'), '', c.air ? 'disabled' : '')}${btn('reset', 'undo', T('resetCar'), '', changes(key()) ? '' : 'disabled')}</div>
+      // Bulletproof (1.1.0, from Save Garage 1.61.0 by NotHGM): what each level does, what the car has, Trial, and who found it (stArmBy)
+      const a = E.h.armour(E.id, E.own), on = c.s.b || (a ? String(a.level) : ''), has = a && !a.level ? [a.glass && 'stArmGlass', a.tyres && 'stArmTyres', a.weak && 'stArmWeak'].filter(Boolean).map(k => W(k)) : [];
+      const armBtn = (v, l, d) => `<button type="button" class="ce-opt ce-arm${on === v ? ' on' : ''}" id="ce-arm-${v}" data-ce="arm" data-v="${v}" aria-pressed="${on === v}"><b>${esc(T(l))}${v === '0' ? '' : ' ' + chip()}</b><small><span>${esc(W(d))}</span>${E.own && v === String(a.level) ? `<em class="ce-g fits">${esc(W('stArmNow'))}</em>` : ''}</small></button>`;
+      const arm = a ? `<h3>${esc(T('armour'))}</h3><p class="ce-hint">${esc(W('stArmIntro'))}</p><div class="ce-opts ce-arms" role="group" aria-label="${esc(T('armour'))}">${armBtn('0', 'armOff', 'stArmOffD')}${armBtn('1', 'armOn', 'stArmOnD')}${armBtn('2', 'armMax', 'stArmMaxD')}</div>
+        ${has.length ? `<p class="ce-hint ce-arm-has">${esc(W('stArmHas', {list: has.join(', ')}))}</p>` : ''}<p class="ce-hint warn">${esc(W('stArmNote'))}</p><p class="ce-hint ce-credit">${esc(W('stArmBy'))}</p>` : '';
+      const u = c.item.unique, uc = u && /^#[0-9a-f]{6}$/i.test(u.colour || '') ? u.colour : '';
+      const one = u ? `<div class="ce-card ce-unique">${uc ? `<span class="ce-sw" style="background:${uc}" title="${esc(uc)}" aria-hidden="true"></span>` : ''}<div><b>${esc(T('unique'))}</b><small>${esc(u.about || T('uniqueNote'))}</small></div></div>` : '';
+      return `<div class="ce-card ce-sum"><span class="ce-pic">${pic(c.item)}</span><div><b>${esc(c.item.game || c.item.name)}</b><small>${esc([E.h.cls(c.item.cls), c.item.maker].filter(Boolean).join(' · '))}</small><small>${esc(T('lists', {n: c.places.length}))}</small></div></div>${one}
+        ${picksHtml(c)}<div class="ce-acts">${btn('carbon', 'brush', T('carbonAll'), '', c.air || !carbonOf(c).length ? 'disabled' : '')}${btn('stock', 'car', T('allFactory'), '', c.air ? 'disabled' : '')}${btn('reset', 'undo', T('resetCar'), '', changes(key()) ? '' : 'disabled')}</div>
         ${arm}${bars ? `<h3>${esc(T('drives'))}</h3><div class="ce-card">${bars}${hint('drivesNote')}</div>` : ''}${groupsHtml(c, 'car')}`;
     },
     presets(c) {
@@ -339,25 +368,29 @@
       const look = L => { const on = lookOn(c, L), ok = on || lookCan(c, L), [name, text] = LOOK_NAMES[L[0]] || [L[0], '']; return `<button type="button" class="ce-look${on ? ' on' : ''}" data-ce="look" data-v="${esc(L[0])}" aria-pressed="${on}" ${ok ? '' : `disabled title="${esc(T('notThisCar'))}"`}><b>${esc(name)}</b><small>${esc(ok ? text : T('notThisCar'))}</small><i aria-hidden="true">${IC.check}</i></button>`; };
       const looks = can ? [...LOOK_GROUPS, 'glitch'].map(g => { const l = D.looks.filter(L => (LOOK_GROUPS.includes(L[1]) ? L[1] : 'glitch') === g); return l.length ? `<h4>${esc(T('l_' + g))}</h4><div class="ce-looks">${l.map(look).join('')}</div>` : ''; }).join('') : '';
       const R = readyOf(c), ready = [R.elegy.length ? ['elegy', 'rElegy', T('rElegyD', {n: R.elegy.length})] : 0, R.steer.length ? ['steer', 'rSteer', T('rSteerD')] : 0].filter(Boolean).map(([v, a, b]) => `<button type="button" class="ce-look" data-ce="ready" data-v="${v}"><b>${esc(T(a))}</b><small>${esc(b)}</small></button>`).join('');
-      return `<h3>${esc(T('myPresets'))}</h3>${hint('presetNote')}<div class="ce-line"><input id="ce-pre-name" maxlength="40" placeholder="${esc(T('presetName'))}" aria-label="${esc(T('presetName'))}" autocomplete="off">${btn('preSave', 'star', T('save'), '', n ? '' : `disabled title="${esc(T('presetNone'))}"`)}</div>
+      const fun = (rimOn(c) && E.h.rims().length) || (c.item.studio?.paints || []).length;
+      return `${E.said ? `<p class="ce-hint warn" id="ce-said" role="status">${esc(E.said)}</p>` : ''}<div class="ce-acts">${btn('surprise', 'star', T('surprise'), '', fun ? `title="${esc(T('surpriseD'))}"` : 'disabled')}</div><h3>${esc(T('myPresets'))}</h3>${hint('presetNote')}<div class="ce-line"><input id="ce-pre-name" maxlength="40" placeholder="${esc(T('presetName'))}" aria-label="${esc(T('presetName'))}" autocomplete="off">${btn('preSave', 'star', T('save'), '', n ? '' : `disabled title="${esc(T('presetNone'))}"`)}</div>
         ${mine.map((p, i) => `<div class="ce-pre"><div><b>${esc(p.name)}</b><small>${esc([carName(p.model), T('parts', {n: p.w.length})].filter(Boolean).join(' · '))}</small></div>${btn('preUse', '', T('apply'), '', `data-i="${i}"`)}<button type="button" class="ce-ic" data-ce="preCode" data-i="${i}" aria-label="${esc(T('copyCode'))}" title="${esc(T('copyCode'))}">${IC.copy}</button><button type="button" class="ce-ic" data-ce="preDel" data-i="${i}" aria-label="${esc(T('remove'))}" title="${esc(T('remove'))}">${IC.bin}</button></div>`).join('')}
         ${E.code ? `<textarea class="ce-code" id="ce-code-out" readonly rows="2" aria-label="${esc(T('copyCode'))}">${esc(E.code)}</textarea>` : ''}<div class="ce-line"><input id="ce-code" placeholder="SGP3-…" aria-label="${esc(T('pasteCode'))}" autocomplete="off" spellcheck="false">${btn('preIn', '', T('import'))}</div>
         ${ready ? `<h3>${esc(T('ready'))}</h3><div class="ce-looks">${ready}</div>` : ''}${looks ? `<h3>${esc(T('looks'))}</h3>${hint('looksNote')}${looks}` : ''}`;
     },
     paint(c) {
+      if (window.CarWraps && E.wrapsFor === c.hash && E.wrapsData && E.wrapsData.ok) return groupsHtml(c, 'paint', new Set(['livery_roof']));   // HOOKS wraps
       const ps = c.item.studio?.paints || [], cur = c.at.get('livery') || '', now = c.now.get('livery') || '', text = w => (!w ? T('noPaintJob') : ps.includes(w) ? E.h.paintName(c.item, w) : fullName(c, w));
-      const own = ps.length || now ? rowBox('livery', 'livery', T('paintJob'), text(cur), '', E.open === 'livery', cur !== now, () => `<div class="ce-opts">${optBtn('livery', '-', T('asItIs'), text(now), cur === now)}${now ? optBtn('livery', NONE, T('noPaintJob'), '', !cur) : ''}${ps.filter(w => w !== now).map(w => optBtn('livery', w, text(w), '', cur === w)).join('')}</div>`) : none('noPaints');
+      const left = ps.filter(w => w !== now), mark = E.h.okMarks(c.item.studio?.paintsOk, now ? [NONE, ...left] : left);
+      const own = ps.length || now ? rowBox('livery', 'livery', T('paintJob'), text(cur), '', E.open === 'livery', cur !== now, () => `<div class="ce-opts">${optBtn('livery', '-', T('asItIs'), text(now), cur === now)}${now ? optBtn('livery', NONE, T('noPaintJob'), '', !cur, '', ps.length > 0 && mark.trial(NONE)) : ''}${left.map(w => optBtn('livery', w, text(w), '', cur === w, '', mark.trial(w))).join('')}</div>`, ps.length > 0 && mark.none) : none('noPaints');
       const can = !c.air && !c.own?.spray && PAINT3.every(p => c.now.has(p)), pick = c.s.t || finishNow(c)?.h || '', f = D.finishes.find(x => x.h === pick);
       const fin = l => `<div class="ce-opts">${l.map(x => `<button type="button" class="ce-opt ce-fin${pick === x.h ? ' on' : ''}" data-ce="finish" data-w="${x.h}" aria-pressed="${pick === x.h}"><i class="ce-ball ${ball(x.n)}"></i><b>${esc(x.n)}</b></button>`).join('')}</div>`;
       return `${own}${rowBox('fin', '#finish', T('finish'), f?.n || T('asItIs'), '', E.open === '#finish', !!c.s.t, () => (can ? `${hint('finishNote')}${fin(D.finishes.filter(x => !x.shift))}<h4>${esc(T('finishShift'))}</h4>${fin(D.finishes.filter(x => x.shift))}` : none(c.own?.spray ? 'finishSpray' : 'finishNo')))}${c.air ? '' : hint('colourNote')}${groupsHtml(c, 'paint')}`;
     },
     wheels(c) {
-      const rims = E.h.rims(), cur = c.s.r || '', name = r => r.n || r.l, atR = rims.find(r => r.h === c.at.get('rims')), q = E.h.norm(E.q);
-      return rowBox('rims', '#rims', T('rims'), atR ? name(atR) : T('asItIs'), String(rims.length || ''), E.open === '#rims', !!cur, () => { if (!rimOn(c)) return none('noRims');
+      const rims = E.h.rims(), cur = c.s.r || '', name = r => r.n || r.l, atR = rims.find(r => r.h === c.at.get('rims')), q = E.h.norm(E.q), mark = E.h.okMarks(c.item.studio?.rimsOk, rims.map(r => r.h));
+      return stanceHtml(c) + rowBox('rims', '#rims', T('rims'), atR ? name(atR) : T('asItIs'), String(rims.length || ''), E.open === '#rims', !!cur, () => { if (!rimOn(c)) return none('noRims');
         const l = rims.filter(r => !q || E.h.norm(`${r.n || ''} ${r.l} ${r.f}`).includes(q));
-        return `${finder(T('findRim'))}<div class="ce-rims" id="ce-hits"><button type="button" class="ce-rim${cur ? '' : ' on'}" data-ce="rim" data-w="" aria-pressed="${!cur}"><span class="ce-pic">${IC.undo}</span><b>${esc(T('asItIs'))}</b></button>${l.slice(0, E.page * ONE_PAGE).map(r => `<button type="button" class="ce-rim${cur === r.h ? ' on' : ''}" data-ce="rim" data-w="${esc(r.h)}" aria-pressed="${cur === r.h}"><span class="ce-pic">${E.h.rimPic(r)}</span><b>${esc(name(r))}</b><small>${esc(r.f)}</small></button>`).join('')}</div>${moreBtn(l.length - E.page * ONE_PAGE)}`; }) + groupsHtml(c, 'wheels');
+        return `${finder(T('findRim'))}<div class="ce-rims" id="ce-hits"><button type="button" class="ce-rim${cur ? '' : ' on'}" data-ce="rim" data-w="" aria-pressed="${!cur}"><span class="ce-pic">${IC.undo}</span><b>${esc(T('asItIs'))}</b></button>${l.slice(0, E.page * ONE_PAGE).map(r => `<button type="button" class="ce-rim${cur === r.h ? ' on' : ''}" data-ce="rim" data-w="${esc(r.h)}" aria-pressed="${cur === r.h}"><span class="ce-pic">${E.h.rimPic(r)}</span><b>${esc(name(r))}${mark.trial(r.h) ? ' ' + chip() : ''}</b><small>${esc(r.f)}</small></button>`).join('')}</div>${moreBtn(l.length - E.page * ONE_PAGE)}`; }, rimOn(c) && rims.length > 0 && mark.none) + groupsHtml(c, 'wheels');
     },
     plate(c) { return E.h.plateHtml(E.id, E.own) + groupsHtml(c, 'plate'); },
+    interior(c) { const g = groupsHtml(c, 'interior'); return g && W('stInteriorNote') ? `<p class="ce-hint">${esc(W('stInteriorNote'))}</p>${g}` : g; },
     merge(c) {
       if (c.air || OWN_ONLY.includes(c.kind)) return none('ownOnly');
       const on = [...c.at].filter(([p, w]) => !isMine(c, w) && w !== c.factory.get(p) && !NEVER.test(p) && donorsOf(w).length);
@@ -372,6 +405,25 @@
       return `${mine}<h3>${esc(T('takeFrom', {n: all.length}))}</h3>${hint('mergeNote')}${finder(T('findCar'))}<div class="ce-cars wide" id="ce-hits">${l.slice(0, E.page * 40).map(x => `<button type="button" class="ce-car" data-ce="donor" data-v="${x.h}"><span class="ce-pic">${pic(x.item)}</span><span class="ce-txt"><b>${esc(x.name)}</b><small>${esc(T('fitN', {n: x.n}))}</small></span></button>`).join('') || none('noneFound')}</div>${moreBtn(l.length - E.page * 40)}`;
     },
   };
+  // "Changes on this car": each pick on a line of its own (place: part), a small x takes back only that one (1.2.7, the old
+  // Car Studio's "Your build")
+  function picksOf(c) {
+    const s = c.s, out = [], rim = s.r && E.h.rims().find(r => r.h === s.r), mods = c.item.studio?.mods || {};
+    if (s.x) out.push(['x', T('sharedN', {n: Math.floor(String(s.x).length / 8)})]);
+    if (s.r) out.push(['r', `${T('rims')}: ${rim ? rim.n ? `${rim.n} (${rim.l})` : rim.l : s.r}`]);      // the game's name, ours behind it
+    if (s.l) out.push(['l', `${T('paintJob')}: ${s.l === NONE ? T('noPaintJob') : E.h.paintName(c.item, s.l)}`]);
+    for (const [k, w] of Object.entries(s.m || {})) out.push(['m:' + k, `${E.h.slotName(k, mods[k])}: ${E.h.partOf(c.item, w) || nameOf(c, w) || w}`]);
+    for (const [p, w] of Object.entries(s.f || {})) out.push(['f:' + p, `${placeText(c, p)}: ${fullName(c, w)}`]);
+    for (const p of Object.keys(s.d || {})) out.push(['d:' + p, `${placeText(c, p)}: ${T('takeOff')}`]);
+    if (s.t) out.push(['t', `${T('finish')}: ${D.finishes.find(f => f.h === s.t)?.n || s.t}`]);
+    if (s.p) out.push(['p', `${W('stPlate') || T('t_plate')}: ${String(s.p).trim()}`]);
+    if (s.b) out.push(['b', `${T('armour')}: ${T(['armOff', 'armOn', 'armMax'][Number(s.b)] || 'armOff')}`]);
+    return out;
+  }
+  function picksHtml(c) {
+    const l = picksOf(c);
+    return `<h3>${esc(T('changesOn'))}<small>${l.length}</small></h3>${l.length ? `<ul class="ce-picks" id="ce-picks">${l.map(([k, text]) => `<li><span>${esc(text)}</span><button type="button" class="ce-ic" data-ce="drop" data-v="${esc(k)}" aria-label="${esc(T('takeBack'))}: ${esc(text)}" title="${esc(T('takeBack'))}">${IC.x}</button></li>`).join('')}</ul>` : hint('noChanges')}`;
+  }
   const readyOf = c => ({elegy: chunk(D.ready.elegy?.w).filter(w => D.home.has(w) && !mayNot(c, w, c.at)), steer: chunk(D.ready.steer?.w).filter(w => D.home.has(w) && !mayNot(c, w, c.at)).slice(-1)});
   // the cars to take parts from, the ones with the most parts that fit this car first
   let donorMemo = {h: '', l: []};
@@ -380,7 +432,7 @@
     return donorMemo.l;
   }
   const tabHtml = c => (TAB[E.tab] ? TAB[E.tab](c) : groupsHtml(c, E.tab)) || none('emptyTab');
-  const moved = (c, t) => [...new Set([...c.at.keys(), ...c.now.keys()])].some(p => whereOf(p)[0] === t && !HIDE.test(p) && c.at.get(p) !== c.now.get(p));
+  const moved = (c, t) => [...new Set([...c.at.keys(), ...c.now.keys()])].some(p => (whereOf(p)[0] === t || (t === 'wheels' && /^suspension/.test(p) && !!window.CarStance)) && !HIDE.test(p) && c.at.get(p) !== c.now.get(p));
   const tabSet = (c, t) => (t === 'plate' && !!c.s.p) || (t === 'car' && !!c.s.b) || (t === 'paint' && !!c.s.t) || (t === 'wheels' && !!c.s.r) || (t === 'merge' ? Object.entries(c.s.f || {}).some(([p, w]) => !isMine(c, w) && w !== c.factory.get(p)) : moved(c, t));
 
   // ---- the page itself
@@ -397,11 +449,42 @@
   function draw(what = 'all') {
     if (!E.el) return;
     const c = D ? car() : null, ready = c && (E.own || E.base.has(E.id));
+    // 1.2.7: a car the page has no data for (not in D.ids, or its copy is gone) says so in one sentence, never an endless wait
+    const wait = !D || !E.h.items().length || (!E.own && !E.base.has(E.id) && !!D.ids[E.id]), lost = D && !why && E.id && !wait && !c;
     if (what !== 'list') fill('.ce-head', headHtml(c));
     if (what !== 'body') { const top = box('#ce-cars')?.scrollTop || 0; fill('.ce-side', listHtml()); const n = box('#ce-cars'); if (n) n.scrollTop = top; }
     if (what === 'list') return;
     fill('.ce-tabs', TABS.map(([k, ic]) => `<button type="button" role="tab" id="ce-t-${k}" data-ce="tab" data-v="${k}" aria-selected="${E.tab === k}">${IC[ic]}<span>${esc(T('t_' + k))}</span>${ready && tabSet(c, k) ? '<i></i>' : ''}</button>`).join(''));
-    fill('.ce-body', why ? `<p class="ce-none">${esc(T('noData'))} ${esc(why)}</p>${btn('again', '', T('again'))}` : !E.id ? none('pickCar') : !ready ? '<div class="ce-wait"><i></i><i></i><i></i></div>' : (c.s.x ? `<p class="ce-hint warn">${esc(T('sharedBuild'))}</p>` : '') + tabHtml(c));
+    fill('.ce-body', why ? `<p class="ce-none">${esc(T('noData'))} ${esc(why)}</p>${btn('again', '', T('again'))}` : !E.id ? none('pickCar') : lost ? `<p class="ce-none" id="ce-lost">${esc(T('notHere'))}</p>` : !ready ? '<div class="ce-wait"><i></i><i></i><i></i></div>' : (c.s.x ? `<p class="ce-hint warn">${esc(T('sharedBuild'))}</p>` : '') + (E.tab === 'paint' && window.CarWraps ? '<div data-ce-wraps></div>' : '') + tabHtml(c));
+    stanceWire(c); if (ready && E.tab === 'paint') wraps(c);       // HOOK stance, HOOKS wraps (lead merges by hand): Wraps & stickers, ui/car-wraps.js
+  }
+  // HOOKS wraps (lead merges by hand), 2026-12-16: the Wraps & stickers panel (ui/car-wraps.js, Trial) at the top of the Paint tab.
+  // Its picks go the Car Editor's way (setPart, edit); the panel's own state and its pictures stay in E while the page is open.
+  function wraps(c) {
+    if (!E.el || !box('[data-ce-wraps]') || !window.CarWraps) return;
+    const go = data => {
+      const el = E.el && box('[data-ce-wraps]');                       // the body may have been drawn again meanwhile
+      if (!el || E.wrapsFor !== c.hash) return;
+      const chosen = {}; for (const [p, w] of c.at) if (w !== c.now.get(p)) chosen[p] = w;
+      for (const p of c.now.keys()) if (!c.at.has(p)) chosen[p] = NONE;
+      const fin = finishNow(c)?.h || '';
+      const ctx = {car: {model: c.hash, name: c.item.name, kind: c.kind}, data, lang: E.h.lang, now: Object.fromEntries(c.now), chosen, factory: Object.fromEntries(c.factory),
+        finish: c.s.t || '', finishNow: fin, canFinish: !c.air && !c.own?.spray && PAINT3.every(p => c.now.has(p)), spray: !!c.own?.spray,
+        mayNot: w => mayNot(c, w, c.at), state: E.wrapsState ||= {}, cache: E.wrapsPics ||= new Map(),
+        retry: () => { E.wrapsFor = ''; E.wrapsData = null; wraps(c); },
+        set: (p, w) => p === 'finish' ? edit(s => { if (w && w !== fin) s.t = w; else delete s.t; })
+          : edit(s => setPart(c, p, w === NONE && p !== 'livery' ? '' : w, s), {focus: w && w !== NONE && D.draws.has(w) ? w : ''})};
+      el.innerHTML = window.CarWraps.html(ctx); window.CarWraps.wire(el, ctx);
+    };
+    if (E.wrapsFor === c.hash && E.wrapsData) { go(E.wrapsData); return; }
+    E.wrapsFor = c.hash; E.wrapsData = null;
+    const failed = () => { if (E.wrapsFor === c.hash) { E.wrapsData = {ok: false, error: 'request'}; go(E.wrapsData); } };      // kept until Try again
+    window.CarWraps.fetch(c.hash, true, c.kind, [...c.factory.values()]).then(d => {
+      if (E.wrapsFor !== c.hash) return;
+      E.wrapsData = d && (d.ok || d.error) ? d : {ok: false, error: 'request'};
+      E.wrapsColours = new Set((E.wrapsData.places || []).filter(p => /^paint[123]_colour$/.test(p[0])).flatMap(p => [...(p[3] || []), ...(p[4] || [])].map(r => r[0])));
+      if (E.wrapsData.ok) draw('body'); else go(E.wrapsData);           // the old paint job and finish rows give way to the panel
+    }).catch(failed);
   }
   function say(text) { const el = E.el && box('.ce-say'); if (!el) return; el.textContent = text; el.classList.add('on'); clearTimeout(E.sayT); E.sayT = setTimeout(() => el.classList.remove('on'), 4200); }
   function changed(focus, whole) { draw('pick'); show(focus, whole); clearTimeout(E.syncT); E.syncT = setTimeout(() => E.h?.sync(), 700); }
@@ -411,7 +494,9 @@
     const c = E.el && D && car(), mid = c && box('.ce-3d'); if (!mid || !c || (!E.own && !E.base.has(E.id))) return;
     if (!E.h.in3d() || E.down) {
       if (E.stage) { E.stage.dispose(); E.stage = null; E.stageEl = null; }
-      mid.innerHTML = `<div class="ce-flat">${pic(c.item, true)}${E.h.can3d() ? `${E.down === 'none' ? '' : btn('on3d', 'car', T(E.down ? 'again' : 'show3d'), ' go')}<small>${esc(T(E.down === 'none' ? 'no3d' : E.down ? 'bad3d' : 'ask3d'))}</small>` : ''}</div>`;
+      const air = c.air && E.h.airColour ? `<p class="ce-hint warn ce-air">${esc(E.h.airColour)}</p>` : '';
+      mid.innerHTML = E.h.can3d() && !E.down ? `<div class="ce-flat ce-ask"><b class="ce-ask-q">${esc(T('ask3dQ'))}</b>${btn('on3d', 'car', T('show3d'), ' go big')}<small>${esc(T('ask3d'))}</small>${pic(c.item, true)}${air}</div>`
+        : `<div class="ce-flat">${pic(c.item, true)}<p class="ce-flat-say">${esc(T(E.down === 'none' ? 'no3d' : E.down ? 'bad3d' : 'flat'))}</p>${E.down && E.down !== 'none' && E.h.can3d() ? btn('on3d', 'undo', T('again'), ' go') : ''}${air}</div>`;
       return tools();
     }
     if (!E.stage) {
@@ -421,12 +506,30 @@
       st.on('off', () => { if (E.stage !== st) return; E.h.off3d(); show(); });
       st.on('colour', d => { E.colour = d.colour; });
       st.on('ready', () => { if (E.stage === st) tools(); });
+      st.on('fit', d => { if (E.stage === st) window.CarFit?.chip(E.stageEl, d, {lang: E.h.lang, name: w => { const c = car(); return c ? fullName(c, w) : w; }, onOff: w => { const c = car(), p = D.home.get(w); if (c && p && c.at.get(p) === w) edit(s => setPart(c, p, c.at.get(p) === c.now.get(p) ? '' : null, s), {whole: true}); }}); });   // HOOK fit (join: Take off removes only the chip's own part)
     }
     if (E.only) { E.only = false; E.stage.v?.only?.(false); }
     void E.stage.show(lookOf(c, focus, whole));
     tools();
   }
+  // HOOK stance (lead merges by hand): the Stance card (ui/car-stance.js, Trial) on the Wheels tab, its picks through setPart
+  function stanceCtx(c) {
+    const P = (window.CarStance && window.CarStance.PLACES) || [];
+    return {car: {hash: c.hash, name: c.item.name || '', kind: c.kind}, lang: E.h.lang, words: Object.fromEntries(P.map(p => [p, (D.cars[c.hash] || {})[p] || []])),
+      factory: Object.fromEntries(P.map(p => [p, c.factory.get(p) || ''])), now: Object.fromEntries(P.map(p => [p, c.at.get(p) || ''])),
+      get others() { return !!E.csOthers; }, set others(v) { E.csOthers = !!v; }, get gap() { return window.Car3D && E.stage ? window.Car3D.groundGap(E.stage, c.hash) : null; },
+      mayNot: w => mayNot(c, w, c.at), set: (p, w) => edit(s => setPart(c, p, w, s), {focus: ''}) !== false,
+      preview: (p, w) => { const x = stanceCtx(c); x.now[p] = w || x.factory[p]; if (window.Car3D && E.stage) window.Car3D.stance(E.stage, x.now, x.factory); }};
+  }
+  const stanceHtml = c => (window.CarStance && !c.air && !OWN_ONLY.includes(c.kind) ? window.CarStance.html(stanceCtx(c)) : '');
+  function stanceWire(c) { const el = c && E.tab === 'wheels' && window.CarStance && box('[data-cs-card]'); if (el && !el.__cs) { el.__cs = 1; window.CarStance.wire(el.parentNode, stanceCtx(c)); } }
   // what the stage draws: the car's words, the Studio's picks with the parts of other cars among them, the finishes and the height
+  // HOOKS wraps: the saved body colour (paint1_colour) shows on the 3D car in its swatch colour, unless the user picked a preview colour
+  function wrapSwatch(c) {
+    const w = c.at.get('paint1_colour'), p = ((E.wrapsData && E.wrapsData.places) || []).find(x => x[0] === 'paint1_colour');
+    const r = w && p && [...(p[3] || []), ...(p[4] || [])].find(x => x[0] === w);
+    return (r && r[4]) || '';
+  }
   function lookOf(c, focus, whole) {
     const s = c.s, m = {}, nowM = {}, finish = [], off = new Set(Object.values(s.d || {}));
     for (const [k, w] of Object.entries(s.m || {})) m[k] = w;
@@ -434,8 +537,9 @@
     for (const [p, w] of c.now) if (p !== 'livery' && p !== 'rims' && !off.has(w) && D.draws.has(w) && c.at.get(p) === w) nowM[p] = w;
     for (const [p, w] of c.at) if (/^respray_/.test(p)) { const n = E.h.partOf(c.item, w, true) || D.names[w]; if (n) finish.push({place: p, part: w, name: n, picked: c.now.get(p) !== w}); }
     let ride = ''; for (const p of ['suspension', 'suspension_front', 'suspension_rear']) { const w = c.at.get(p), n = String((w && E.h.partOf(c.item, w, true)) || D.names[w] || ''), y = /^(lower|rais)\w* ([\d.]+)$/i.exec(n); if (y && !ride) ride = `${/^l/i.test(y[1]) ? 'Lowered' : 'Raised'} ${Math.round(y[2].includes('.') ? y[2] * 100 : Number(y[2]))}`; }
-    const drop = new Set([...c.now].filter(([p, w]) => c.at.get(p) !== w && !c.at.has(p)).map(([, w]) => w));
-    return {id: E.id, kind: c.item.cls, words: c.words.filter(w => !off.has(w) && !drop.has(w)), pick: {x: s.x || '', r: s.r || '', l: s.f?.livery ? '' : s.l || '', m}, rims: new Set(E.h.rims().map(r => r.h)), now: {m: nowM, l: s.f?.livery ? '' : c.now.get('livery') || ''}, finish, ride, coat: (s.t ? D.finishes.find(f => f.h === s.t) : finishNow(c))?.n || '', colour: c.air ? '' : E.colour, fixed: c.air ? E.h.airColour : '',
+    const drop = new Set([...c.now].filter(([p, w]) => c.at.get(p) !== w).map(([, w]) => w));      // HOOKS wraps: a word another pick replaced goes too (drawn or not)
+    const P = (window.CarStance && window.CarStance.PLACES) || [], stance = {now: Object.fromEntries(P.map(p => [p, c.at.get(p) || ''])), factory: Object.fromEntries(P.map(p => [p, c.factory.get(p) || '']))};   // HOOK stance
+    return {stance, id: E.id, kind: c.item.cls, words: c.words.filter(w => !off.has(w) && !drop.has(w)), pick: {x: s.x || '', r: s.r || '', l: s.f?.livery ? '' : s.l || '', m}, rims: new Set(E.h.rims().map(r => r.h)), now: {m: nowM, l: s.f?.livery ? '' : c.now.get('livery') || ''}, finish, ride, coat: (s.t ? D.finishes.find(f => f.h === s.t) : finishNow(c))?.n || '', colour: c.air ? '' : E.colour || wrapSwatch(c), fixed: c.air ? E.h.airColour : '',
       focus, whole, names: w => (D.home.has(w) ? `${placeText(c, D.home.get(w))}: ${fullName(c, w)}` : ''), place: p => placeText(c, D.places[p] || p)};
   }
   function tools() {
@@ -446,19 +550,25 @@
   const VIEW = {wheels: 'wheels', interior: 'inside', plate: 'back', lights: 'front', body: 'front', paint: 'front'};
 
   async function pickCar(id, own) {
-    Object.assign(E, {id, own, open: '', q: '', page: 1, donor: '', foreign: '', colour: '', down: E.down === 'none' ? '' : E.down, code: ''});
+    Object.assign(E, {id, own, open: '', q: '', page: 1, donor: '', foreign: '', colour: '', down: E.down === 'none' ? '' : E.down, code: '', said: ''});
     draw();
     if (!D) { await load(E.h); if (!E.el) return; draw(); }
-    if (D && !own && !E.base.has(id)) {
+    if (D && !own && !E.base.has(id) && D.ids[id]) {
       try { const r = await E.h.request('careditor_car', {id}); E.base.set(id, r?.ok ? r.w : ''); } catch (e) { why = String(e?.message || e); }
       if (!E.el || E.id !== id || E.own) return;
       draw();
     }
     if (E.el && E.id === id && E.own === own) show('', true);
   }
-  function open(h, id = '', own = '') {
+  // 1.2.7 one car editor: tab, the tab to open on (car_plate, car_studio); from, the button that opened it (Modify, Customize):
+  // Close goes back there. A car of yours that is not in the save any more is said, never opened as a new car of its model
+  function open(h, id = '', own = '', tab = '', from = null) {
     E.h = h; why = '';
+    if (own && !h.mine().some(x => x.k === own)) { h.toast(T('gone'), 'error'); return Promise.resolve(false); }
+    if (tab && TABS.some(x => x[0] === tab)) Object.assign(E, {tab, open: '', q: '', page: 1, donor: '', foreign: ''});
     if (!E.el) {
+      const d = from?.dataset || {};
+      E.back = d.action ? {id: from.id || '', action: d.action, did: d.id || '', own: d.own || '', y: window.scrollY || 0} : null;
       E.focusWas = document.activeElement?.id || '';
       E.el = document.createElement('div'); E.el.id = 'ce-root'; E.el.className = 'ce'; E.el.setAttribute('role', 'dialog'); E.el.setAttribute('aria-modal', 'true'); E.el.setAttribute('aria-labelledby', 'ce-title'); E.el.tabIndex = -1;
       E.el.innerHTML = '<header class="ce-head"></header><div class="ce-grid"><aside class="ce-side"></aside><main class="ce-mid"><div class="ce-3d"></div><div class="ce-tools" role="group"></div><div class="ce-say" role="status"></div></main><section class="ce-right"><div class="ce-tabs" role="tablist"></div><div class="ce-body" role="tabpanel"></div></section></div>';
@@ -478,7 +588,11 @@
     if (!E.el) return;
     E.stage?.dispose(); E.stage = null; E.stageEl = null;
     clearTimeout(E.syncT); E.el.remove(); E.el = null; document.documentElement.classList.remove('ce-on');
-    E.h.sync(); E.h.render(); (document.getElementById(E.focusWas) || document.getElementById('ce-open'))?.focus?.({preventScroll: true});
+    E.h.sync(); E.h.render();
+    const b = E.back, ok = x => /^[\w-]*$/.test(x), there = b && ((b.id && document.getElementById(b.id)) || (ok(b.action) && ok(b.did) && ok(b.own) ? document.querySelector(`[data-action="${b.action}"][data-id="${b.did}"]${b.own ? `[data-own="${b.own}"]` : ''}`) : null));
+    E.back = null;
+    (there || document.getElementById(E.focusWas) || document.getElementById('ce-open'))?.focus?.({preventScroll: true});
+    if (there && b.y && window.scrollTo) window.scrollTo(0, b.y);
   }
   function done() {
     const bad = E.h.plateBad();
@@ -490,7 +604,9 @@
     // a new car somebody took off the list earlier stays off: only those worked on now go on it
     const now = new Set([...E.hist, ...E.redo].map(x => x[0])), l = keys().filter(k => k.startsWith('own:') || now.has(k) || E.h.listed(k)), out = l.filter(k => !k.startsWith('own:') && !E.h.add(k));
     close();
-    if (out.length) E.h.toast(T('noRoom', {n: out.length}), 'error'); else if (l.length) E.h.toast(T('saved', {n: l.length}));
+    // 1.2.7: say why, with the words of the car's own tile (owned, locked, no room)
+    if (out.length) E.h.toast(T('noRoom', {list: out.map(k => { const x = itemOf(k), why = E.h.whyNot ? E.h.whyNot(k) : ''; return `${x ? x.game || x.name : k}${why ? ` (${why})` : ''}`; }).join(', ')}), 'error');
+    else if (l.length) E.h.toast(T('saved', {n: l.length}));
   }
   let typing = 0;
   function input(e) {
@@ -520,7 +636,7 @@
     if (e.target.getAttribute?.('role') === 'tab' && /^Arrow(Left|Right)$/.test(e.key)) { const l = [...e.target.parentElement.querySelectorAll('[role=tab]')], n = l[(l.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : -1) + l.length) % l.length], to = n.id; e.preventDefault(); n.focus(); n.click(); document.getElementById(to)?.focus(); return; }
     if (e.key === 'Tab') { const l = [...E.el.querySelectorAll('button:not(:disabled),input,textarea,[tabindex="0"]')].filter(x => x.offsetParent), a = document.activeElement; if (e.shiftKey && (a === l[0] || a === E.el)) { e.preventDefault(); l[l.length - 1]?.focus(); } else if (!e.shiftKey && a === l[l.length - 1]) { e.preventDefault(); l[0]?.focus(); } }
   }
-  const told = r => say(r.n ? T(r.out ? 'someLeft' : 'putOn', {n: r.n, m: r.out}) : T('noneFit'));
+  const told = r => { E.said = leftOut(r); say(r.n ? T(r.out ? 'someLeft' : 'putOn', {n: r.n, m: r.out}) : T('noneFit')); if (E.said && E.tab === 'presets') draw('body'); };
   function click(e) {
     const b = e.target.closest?.('[data-ce]'); if (!b || b.disabled || !E.el.contains(b)) return;
     const a = b.dataset.ce, v = b.dataset.v || '', w = b.dataset.w || '', p = b.dataset.p || '';
@@ -532,10 +648,10 @@
     if (a === 'car') { if ((b.dataset.own ? 'own:' + b.dataset.own : b.dataset.id) !== key()) void pickCar(b.dataset.id, b.dataset.own || ''); return; }
     if (a === 'on3d') { E.down = ''; E.h.on3d(); return show('', true); }
     const c = D && car(); if (!c) return;
-    if (a === 'tab') { const was = E.tab; Object.assign(E, {tab: v, open: '', q: '', page: 1, donor: '', foreign: ''}); draw('body'); box('.ce-body').scrollTop = 0; if (E.stage?.shown && v !== was) { if (VIEW[v]) E.stage.view(VIEW[v]); else if (VIEW[was]) E.stage.view('front'); } return; }
+    if (a === 'tab') { const was = E.tab; Object.assign(E, {tab: v, open: '', q: '', page: 1, donor: '', foreign: '', said: ''}); draw('body'); box('.ce-body').scrollTop = 0; if (E.stage?.shown && v !== was) { if (VIEW[v]) E.stage.view(VIEW[v]); else if (VIEW[was]) E.stage.view('front'); } return; }
     if (a === 'open') {
       Object.assign(E, {open: E.open === p ? '' : p, foreign: '', q: '', page: 1}); draw('body'); if (!E.open) return;
-      const el = document.getElementById(b.id), y = box('.ce-body'), r = el?.getBoundingClientRect(), z = y.getBoundingClientRect(); if (r && (r.top > z.bottom - 180 || r.top < z.top)) y.scrollTop += r.top - z.top - 8;
+      const el = document.getElementById(b.id), y = box('.ce-body'), r = el?.getBoundingClientRect?.(), z = y?.getBoundingClientRect?.(); if (r && z && (r.top > z.bottom - 180 || r.top < z.top)) y.scrollTop += r.top - z.top - 8;
       if (E.stage?.shown) E.stage.view(p === '#rims' ? 'wheels' : p === '#finish' ? 'front' : window.Car3D.placeView(p.replace(/^m:/, '')));
       return;
     }
@@ -554,6 +670,12 @@
     if (a === 'stock') { if (!stock(c)) say(T('isFactory')); return; }
     if (a === 'reset') return void edit(s => { for (const x of Object.keys(s)) delete s[x]; E.h.plateClear(key()); }, {whole: true});
     if (a === 'keep') return void edit(s => { if (s.p === w) delete s.p; else s.p = w; });
+    // one change of "Changes on this car" back; Off of a shared build goes with the build on a new car (the Car Studio's rule)
+    if (a === 'drop') { const i = v.indexOf(':'), k = i < 0 ? v : v.slice(0, i), p2 = i < 0 ? '' : v.slice(i + 1);
+      return void edit(s => { if (p2) { if (s[k]) delete s[k][p2]; } else delete s[k]; if (k === 'x' && s.b === '0' && !E.own) delete s.b; if (k === 'p') E.h.plateClear(key()); }, {whole: true}); }
+    // Surprise me (the old Car Studio's): a random rim, when the car has a wheel, and a random paint job of its own
+    if (a === 'surprise') { const rims = rimOn(c) ? E.h.rims() : [], ps = c.item.studio?.paints || [], any = l => l[Math.floor(Math.random() * l.length)];
+      return void edit(s => { if (s.x) { if (s.b === '0' && !E.own) delete s.b; delete s.x; } if (rims.length) { const r = any(rims).h; if (r !== c.now.get('rims')) s.r = r; else delete s.r; } if (ps.length) setPart(c, 'livery', any(ps), s); }, {whole: true}); }
     if (a === 'only') { E.only = !E.only; E.stage?.v?.only?.(E.only); return tools(); }
     if (a === 'room') { E.stage?.set({room: !E.stage.opt.room}); return tools(); }
     const i = Number(b.dataset.i), mine = presets();

@@ -30,6 +30,15 @@ another Save Garage module is taken from engine/sgx ("from sgx import items"), s
 copy it is tested with. Refused: a module that uses a name the engine/sgx copy of another module does not have. A data file
 that one of them reads ('bodysliders.json') becomes a module with the same name, bodysliders.py, DATA = what the file holds:
 a build takes every module along, and a file only when it is listed. Without that file in the checkout the copy stops.
+
+2026-12-16 (1.2.7), some modules of engine/sgx replaced by a newer Save Garage's, the rest left as they are (the
+Completion modules of 1.63.1):
+  python -I -B tools/vendor_savegarage.py --update activities2,collectibles2,... <checkout> "<commit> Version 1.63.1"
+Rewrites only those files in engine/sgx, the same way as the whole copy (indented imports too), each with the newer
+commit in its header, and one line more in SOURCE.txt. Refused before anything is written: a module engine/sgx does not
+have (that is --add), one that imports a Save Garage module engine/sgx does not have, and one that uses a name of
+another module (module.name, from module import name) that the engine/sgx copy of that module does not have. The other
+modules of the same --update count with their new copy. Afterwards every module of engine/sgx must still import.
 """
 import os
 import re
@@ -37,6 +46,9 @@ import shutil
 import subprocess
 import sys
 
+# A commit label starts with the commit: its full 40 hex digits, or (2026-12-16, Save Garage 1.63.1, known here only by its
+# release notes' short id bdf5ee11) a short id of 7 or more. The label is copied into SOURCE.txt as it was given.
+LABEL = re.compile(r'[0-9a-f]{7,40}(?![0-9a-z])')
 BESIDE = None                             # --beside: the package of its own (see above)
 if len(sys.argv) > 3 and sys.argv[1] == '--beside':
     BESIDE = sys.argv[2]
@@ -44,6 +56,10 @@ if len(sys.argv) > 3 and sys.argv[1] == '--beside':
     sys.argv.insert(1, '--add')
     if not re.fullmatch(r'sgx\d{3}', BESIDE):
         raise SystemExit('--beside needs a package name like sgx161')
+UPDATE = False                            # --update: these modules of engine/sgx replaced (see above)
+if len(sys.argv) > 2 and sys.argv[1] == '--update':
+    UPDATE = True
+    sys.argv[1] = '--add'
 ADD = []                                  # --add: only these modules (see above)
 if len(sys.argv) > 2 and sys.argv[1] == '--add':
     ADD = [n for n in sys.argv[2].split(',') if n]
@@ -53,7 +69,10 @@ SKIP = {'app', 'main', 'garlic', 'updater', 'bootstrap', 'localworker', 'relaywo
         # 1.57.0, used by its app and garlic only: the GarlicSaves waiting line (saveline), curl inside Python for phones
         # (curlshim), the process-free mode for phones (inproc), a phone's network adapters (netifs), the 3D models' grant
         # of its official releases (assetgrant)
-        'saveline', 'curlshim', 'inproc', 'netifs', 'assetgrant'}
+        'saveline', 'curlshim', 'inproc', 'netifs', 'assetgrant',
+        # 1.61.0: short mission summaries written from GTABase.com's pages (missions.py reads them only if they are there):
+        # the owner's rule, GTABase's work only with its permission and credit
+        'missionbios_gtabase'}
 src_root = os.path.abspath(sys.argv[1])
 eng = os.path.join(src_root, 'engine')
 here = os.path.dirname(os.path.abspath(__file__))
@@ -79,11 +98,11 @@ def beside():
     import pprint
     sgx, pkg = os.path.join(here, '..', 'engine', 'sgx'), os.path.join(here, '..', 'engine', BESIDE)
     have = {f[:-3] for f in os.listdir(sgx) if f.endswith('.py')} - {'__init__'}
-    if not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods:
+    if not LABEL.match(commit) or set(ADD) - mods:
         raise SystemExit('--beside needs a commit label and modules of the checkout: %s' % ', '.join(ADD))
     head = ('# Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,\n'
             '# https://github.com/NotHGM/save-garage), %s. Copied unchanged into Astra XO\'s engine/%s by\n'
-            '# tools/vendor_savegarage.py --beside: only its imports of other Save Garage modules were changed.\n') % (commit[:12], BESIDE)
+            '# tools/vendor_savegarage.py --beside: only its imports of other Save Garage modules were changed.\n') % (commit.split()[0][:12], BESIDE)
     sys.path.insert(0, os.path.join(here, '..', 'engine'))
 
     def imports(m):
@@ -164,10 +183,59 @@ if BESIDE:
     sys.dont_write_bytecode = True
     beside()
     sys.exit()
+def names_missing(srcs):
+    """[module.name] that the new copies (srcs: {module: source as Save Garage wrote it}) use of another Save Garage
+    module whose engine/sgx copy, the one that stays, does not have it. A module of srcs counts with its new copy."""
+    import ast
+    import importlib
+    sys.path.insert(0, os.path.join(here, '..', 'engine'))
+    lost = []
+
+    def has(mod, attr):
+        if mod in srcs:
+            tree = ast.parse(srcs[mod])
+            return any(isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef)) and n.name == attr
+                       or isinstance(n, ast.Assign) and any(isinstance(x, ast.Name) and x.id == attr
+                                                            for t in n.targets for x in ast.walk(t))
+                       or isinstance(n, (ast.AnnAssign, ast.AugAssign)) and isinstance(n.target, ast.Name) and n.target.id == attr
+                       or isinstance(n, (ast.Import, ast.ImportFrom)) and any((a.asname or a.name.split('.')[0]) == attr for a in n.names)
+                       for n in tree.body) or any(isinstance(n, ast.Global) and attr in n.names for n in ast.walk(tree))
+        return hasattr(importlib.import_module('sgx.' + mod), attr)
+
+    def used(tree, alias):
+        return {(alias[n.value.id], n.attr) for n in ast.walk(tree)
+                if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias}
+
+    for name, src in srcs.items():
+        tree = ast.parse(src)
+        try:                                  # a name the engine/sgx copy of this module uses already: no new need
+            with open(os.path.join(here, '..', 'engine', 'sgx', name + '.py'), encoding='utf-8') as f:
+                was = ast.parse(f.read())
+            before = used(was, {a.asname or a.name: a.name for n in ast.walk(was) if isinstance(n, (ast.Import, ast.ImportFrom))
+                                for a in n.names if a.name in mods})
+        except OSError:
+            before = set()
+        alias = {}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                alias.update({a.asname or a.name: a.name for a in n.names if a.name in mods})
+            elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module in mods:
+                lost += ['%s.%s' % (n.module, a.name) for a in n.names if not has(n.module, a.name)]
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in alias \
+                    and alias[n.value.id] != name and (alias[n.value.id], n.attr) not in before \
+                    and not has(alias[n.value.id], n.attr):
+                lost.append('%s.%s' % (alias[n.value.id], n.attr))
+    return sorted(set(lost))
+
+
 kept = []                                 # SOURCE.txt's lines on our own ports outside engine/sgx: they stay
 if ADD:
     have = {f[:-3] for f in os.listdir(out) if f.endswith('.py')}
-    if not commit or not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods or set(ADD) & have:
+    if UPDATE:
+        if not commit or not LABEL.match(commit) or set(ADD) - mods or set(ADD) - have:
+            raise SystemExit('--update needs a commit label and modules engine/sgx has: %s' % ', '.join(ADD))
+    elif not commit or not LABEL.match(commit) or set(ADD) - mods or set(ADD) & have:
         raise SystemExit('--add needs a commit label and modules engine/sgx does not have yet: %s' % ', '.join(ADD))
 else:
     if os.path.isfile(os.path.join(out, 'SOURCE.txt')):
@@ -176,10 +244,10 @@ else:
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
-missing = set()
+missing, texts, srcs = set(), {}, {}
 for name in sorted(ADD or mods):
     with open(os.path.join(eng, name + '.py'), encoding='utf-8') as f:
-        s = f.read()
+        s = srcs[name] = f.read()
     s = one.sub(fix_import, s)
     s = frm.sub(lambda m: '%sfrom .%s import ' % (m.group('ind'), m.group('mod')) if m.group('mod') in mods else m.group(0), s)
     s = dyn.sub(lambda m: "__import__('%s', globals(), locals(), ('*',), 1)" % m.group('mod') if m.group('mod') in mods else m.group(0), s)
@@ -191,21 +259,33 @@ for name in sorted(ADD or mods):
     for skipped in SKIP:
         if re.search(r'^\s*(?:import|from)\s+%s\b' % skipped, s, re.M):
             missing.add((name, skipped))
+    texts[name] = HEADER + s
+if ADD:                                   # nothing is written before every name the new copies use is there
+    gone = names_missing(srcs)
+    if gone:
+        raise SystemExit('%s refused, the engine/sgx copies lack: %s' % ('--update' if UPDATE else '--add', ', '.join(gone)))
+for name, text in texts.items():
     with open(os.path.join(out, name + '.py'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(HEADER + s)
-if ADD:
+        f.write(text)
+if ADD and not UPDATE:
     with open(os.path.join(out, 'SOURCE.txt'), 'a', encoding='utf-8', newline='\n') as f:
         f.write('Added by tools/vendor_savegarage.py --add from a newer version, commit %s: %s; imports made relative,\n'
                 'nothing else changed.\n' % (commit, ', '.join(n + '.py' for n in sorted(ADD))))
     print('added %s to %s' % (', '.join(sorted(ADD)), os.path.normpath(out)))
     sys.exit()
-with open(os.path.join(out, '__init__.py'), 'w', encoding='utf-8', newline='\n') as f:
-    f.write('"""Save Garage\'s save editors (by NotHGM, GPL-3.0; see SOURCE.txt and NOTICE-SaveGarage), as a package."""\n')
-with open(os.path.join(out, 'SOURCE.txt'), 'w', encoding='utf-8', newline='\n') as f:
-    f.write('Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in\n'
-            'NOTICE-SaveGarage. Commit: %s\nFound through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).\n'
-            'Copied by tools/vendor_savegarage.py: %d modules, imports made relative, nothing else changed.\n' % (commit, len(mods))
-            + ''.join(kept))
+if UPDATE:
+    with open(os.path.join(out, 'SOURCE.txt'), 'a', encoding='utf-8', newline='\n') as f:
+        f.write('Replaced by tools/vendor_savegarage.py --update with a newer version, commit %s: %s; imports made\n'
+                'relative, nothing else changed (each file\'s header names its commit).\n' % (commit, ', '.join(n + '.py' for n in sorted(ADD))))
+    mods = {f[:-3] for f in os.listdir(out) if f.endswith('.py')} - {'__init__'}
+else:
+    with open(os.path.join(out, '__init__.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('"""Save Garage\'s save editors (by NotHGM, GPL-3.0; see SOURCE.txt and NOTICE-SaveGarage), as a package."""\n')
+    with open(os.path.join(out, 'SOURCE.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in\n'
+                'NOTICE-SaveGarage. Commit: %s\nFound through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).\n'
+                'Copied by tools/vendor_savegarage.py: %d modules, imports made relative, nothing else changed.\n' % (commit, len(mods))
+                + ''.join(kept))
 for name, skipped in sorted(missing):
     print('NOTE %s imports left-out module %s' % (name, skipped))
 # every copied module imports: a fresh Python (-I -B, so no cache is written beside the copy) on engine/sgx as a package

@@ -64,7 +64,8 @@ PASSED, FAILED = [], []
 T0 = time.monotonic()
 CODE, INVS, TABLE, REG = '$0x7a47cb05', '$0x789bdd41', '$0x6ebbccb1', '$0xabb1e011'
 MAIN, PARENTS = '$0xfc8f2620', '$0xd558e4da'
-NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville')   # 0.8.9: a part list with no wheel
+NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville',
+                 'airtug', 'forklift', 'furrowtc2350', 'telehandler', 'tractor2')   # allcars: stock lists with no wheel   # 0.8.9: a part list with no wheel
 OWNER = {'phone': True, 'phone_rule': 'rows', 'phone_trials': True, 'items_max': None}   # 0.8.5: rows (PS5_ROWS_PROOF)
 OWNER_CARS = dict(OWNER, phone_rule='cars')   # a policy still saying Neon Tide's rule 'cars': ignored since 0.8.5
 USER = {'phone': True}            # the defaults: rule rows, no trials, Items refused above 5,832
@@ -226,9 +227,27 @@ PERSONAL, POOL, VEH_STORAGE = S('vehicle_storage_personal'), 0xd74179c5, S('vehi
 IMPOUND = {S('garage_container_impound'), S('garage_container_impound_ambient')}
 
 
-def insert_expected(old, cars, street_parent, radio, footer, guids, layout=(1, 5, 7), par_first=None):
+TRUNK_SLOT = money.joaat('slotid_trunk') & 0xffffffff
+
+
+def exp_kids(m):
+    """1.2.7 (trunk rows): the main-list rows (item, slot, flag) this test expects under a new car of offered entry m:
+    the catalog's MOD_ROWS (the Tempesta), else one trunk row vehicle_trunk_storage_<n> at slotid_trunk, not equipped, with
+    n from Save Garage's own table (sgx garage.MODELS 'trunk'; 6 for the standouts' Kamacho and Caracara), else none
+    (bikes, boats, aircraft, emergency and military vehicles)."""
+    from sgx import garage as SG
+    mr = nv.catalog_data()['mod_rows'].get(m['hash'])
+    if mr is not None:
+        return [(i & 0xffffffff, sl & 0xffffffff, f) for i, sl, f in mr]
+    n = (SG.MODELS.get(m['hash']) or {}).get('trunk') or (6 if m['hash'] in SG.STANDOUT_TRUNK_6 else 0)
+    return [(money.joaat('vehicle_trunk_storage_%d' % n) & 0xffffffff, TRUNK_SLOT, False)] if n in (2, 4, 6, 10) else []
+
+
+def insert_expected(old, cars, street_parent, radio, footer, guids, layout=(1, 5, 7), par_first=None, kid_guids=()):
     """The bytes the edit must give, built here by inserting the expected text into the old file's two sections at the
-    places found here (column ends, the registry end, the record list end): nothing else may differ."""
+    places found here (column ends, the registry end, the record list end): nothing else may differ. 1.2.7: each car's
+    exp_kids rows at the end of the main list (guids kid_guids, in order), under the car's new ParentGuids entry,
+    registered (row << 4) | 1 right after the car's own entry."""
     ents, secs, gaps, head, tail = money._load(old)
     i_inv, i_veh = money._sec(ents, money.SEC_INV), money._sec(ents, money.SEC_VEH)
     inv, veh = secs[i_inv], secs[i_veh]
@@ -250,11 +269,32 @@ def insert_expected(old, cars, street_parent, radio, footer, guids, layout=(1, 5
     for c in cols:
         k = inv.index(b'"%s":' % c.encode(), t0)
         ins.append((inv.index(b']', k), (',' + ','.join(vals[c])).encode()))
-    k = inv.index(b'"%s":' % REG.encode(), t0)
-    ins.append((inv.index(b']', k), (',' + ','.join(str(((n + j) << 4) | 2) for j in range(len(cars)))).encode()))
+    m0 = inv.index(b'"%s":{' % MAIN.encode(), inv.index(b'"%s":[' % INVS.encode()))
+    n_main = len(money._data(money._invs(inv)[0][MAIN]['$0xb4bfeab1']))
+    k = inv.index(b'"%s":' % PARENTS.encode(), inv.index(b'"%s":[' % INVS.encode()))
+    n_par = len(money._data(money._invs(inv)[0][PARENTS]))
+    reg, mains, pars, kg = [], {c: [] for c in cols[:6]}, [], list(kid_guids)
     if par_first is not None:                    # personal storage's ParentGuids entry, appended to inventory 0's list
-        k = inv.index(b'"%s":' % PARENTS.encode(), inv.index(b'"%s":[' % INVS.encode()))
-        ins.append((inv.index(b']', k), (',%d' % par_first).encode()))
+        pars.append(par_first)
+    for j, c in enumerate(cars):
+        reg.append(((n + j) << 4) | 2)
+        kids = exp_kids(c[0])
+        if kids:
+            pars.append(guids[j])
+            pidx = n_par + len(pars) - 1
+            for it, sl, fl in kids:
+                row = n_main + len(mains[cols[0]])
+                for col, v in zip(cols[:6], (kg.pop(0), pidx, it, sl, 1, fl)):
+                    mains[col].append('true' if v is True else 'false' if v is False else str(v))
+                reg.append((row << 4) | 1)
+    if pars:
+        ins.append((inv.index(b']', k), (',' + ','.join(str(g) for g in pars)).encode()))
+    if mains[cols[0]]:
+        for c in cols[:6]:
+            q = inv.index(b'"%s":' % c.encode(), m0)
+            ins.append((inv.index(b']', q), (',' + ','.join(mains[c])).encode()))
+    k = inv.index(b'"%s":' % REG.encode(), t0)
+    ins.append((inv.index(b']', k), (',' + ','.join(str(x) for x in reg)).encode()))
     for pos, text in sorted(ins, reverse=True):
         inv = inv[:pos] + text + inv[pos:]
     recs = [rec_text(key, my_record(m['build'], m['hash'], plate, footer, layout, key)) for m, key, item, nick, plate, _ in cars]
@@ -351,7 +391,10 @@ def full_check(name, old, new, log, rule='rows', layout=(1, 5, 7)):
     check(all(a['serial'] and a['serial'] not in cat['configs'] and sers.count(a['serial'] & 0xffffffff) == 1 for a in added),
           name + ': every new car has a serial of its own (not a configuration, unique in the save)')
     par, par_first = new_parent(old)
-    want = insert_expected(old, cars, par, st[2], last_parked_footer(old), guids, layout, par_first)
+    n_kids = sum(len(exp_kids(c[0])) for c in cars)
+    main_new = money._data(money._invs(money._load(new)[1][money._sec(money._load(new)[0], money.SEC_INV)])[0][MAIN]['$0xb4bfeab1'])
+    want = insert_expected(old, cars, par, st[2], last_parked_footer(old), guids, layout, par_first,
+                           main_new[len(main_new) - n_kids:] if n_kids else ())
     check(new == want, name + ': bytes = the old file + exactly the expected inserted text')
     check(only_changed(old, new, {money.SEC_INV, money.SEC_VEH}), name + ': no other section, gap or header field changed')
     check(sections_read(new), name + ': every section reads as JSON')
@@ -366,8 +409,12 @@ def full_check(name, old, new, log, rule='rows', layout=(1, 5, 7)):
     others = set(money._used_guids(money._invs(money._load(old)[1][money._sec(money._load(old)[0], money.SEC_INV)])))
     check(len(set(guids)) == k and not set(guids) & others and all(1 <= g < 2 ** 63 for g in guids),
           name + ': new guids unique in every list of every inventory, positive int64')
-    check(all(len(v) == n + k for v in t1.values()) and reg1[len(reg1) - k:] == [((n + j) << 4) | 2 for j in range(k)],
+    check(all(len(v) == n + k for v in t1.values()) and [x for x in reg1[len(reg1) - k - n_kids:] if x & 15 == 2] == [((n + j) << 4) | 2 for j in range(k)],
           name + ': 19 columns of n+k values, registry +(row<<4)|2')
+    # 1.2.7: the trunk rows the game writes under its own cars (TRUNKS OF ADDED CARS), one per car of a model that has one
+    ns = nv._state(*[money._load(new)[1][money._sec(money._load(new)[0], x)] for x in (money.SEC_INV, money.SEC_VEH)])
+    check(all([x[:4] for x in (nv._rows_under(ns, n + j)[1] or [])] == [(i, sl, 1, f) for i, sl, f in exp_kids(c[0])]
+              for j, c in enumerate(cars)), name + ': under each new car exactly its trunk row (or MOD_ROWS), none on a bike, boat or aircraft')
     keys = [r['$0x1b60404d'] for r in recs1]
     plates = []
     for r in recs1:
@@ -382,8 +429,8 @@ def full_check(name, old, new, log, rule='rows', layout=(1, 5, 7)):
     check(all(r['$0x1b60404d'] >= 0 and r['$0x5405a4f4'] >= 0 for r in recs1[len(recs1) - k:]), name + ': record key and CRC unsigned')
     ps = nv.phone_state(new, rule)
     ps0 = nv.phone_state(old, rule)
-    check(ps['rows'] == ps0['rows'] + k and ps['cars'] == ps0['cars'] + k and ps['itemsNow'] == ps0['itemsNow'] + k,
-          name + ': rows, cars and Items each +%d' % k)
+    check(ps['rows'] == ps0['rows'] + k and ps['cars'] == ps0['cars'] + k and ps['itemsNow'] == ps0['itemsNow'] + k + n_kids,
+          name + ': rows and cars each +%d, Items +%d (1.2.7: each trunk row is one Item)' % (k, k + n_kids))
     back, _ = nv.remove_phone_cars(new, [a['key'] for a in added])
     check(back == roundtrip(old), name + ': undo gives the original bytes back')
     return want
@@ -842,8 +889,8 @@ def case_catalog():
     # 0.6.5 (Save Garage's way, and the owner's saves: the game took 6 of 7 police-spec cars off his list): no police build
     # is offered; the 3 learned police versions and the 3 models whose own build names a police spec are withheld
     so = {i for i in cat['offer'] if nv.SO_SEP in i}      # 0.8.4: Save Garage's standouts (test_standouts.py)
-    check(cat['ok'] and len(cat['offer']) == 472 and len(so) == 92 and len(pv) == 18 and all('_pv' in i for i in pv)
-          and sum('_u_' not in i for i in cat['offer'] if i not in pv | so) == 213 and len(cat['models']) == 328
+    check(cat['ok'] and len(cat['offer']) == 492 and len(so) == 92 and len(pv) == 18 and all('_pv' in i for i in pv)
+          and sum('_u_' not in i for i in cat['offer'] if i not in pv | so) == 233 and len(cat['models']) == 328
           and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in ('aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2')}, **{i: 'no_wheels' for i in NO_WHEELS})
           and sum('_so_' in k for k in cat['withheld']) == 161 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already', 'standout'}
           and sorted(i for i, m in cat['offer'].items() if m.get('base') and '_u_' not in i and i not in pv | so) == ['buffalo6_police', 'tempesta_police']
@@ -882,18 +929,18 @@ def case_catalog():
           and 'riot' not in t and 'montagne_police' not in t,
           'trials: buffalo none, thrax shared, lazer aircraft, the 2 police looks police, rhino untried, polmav aircraft+police; riot / montagne_police not offered (0.6.5)')
     count = lambda x: sum(1 for v in t.values() if v == x)
-    check((count('aircraft'), count('police'), count('shared'), count('untried'), count(None)) == (19, 2, 51, 29, 112),          # 0.8.9: + the Mallard, + 13 new models (all untried), - the Boxville (no wheel)
+    check((count('aircraft'), count('police'), count('shared'), count('untried'), count(None)) == (20, 2, 51, 48, 112),          # allcars: + the jet (aircraft), + 19 trucks and buses (untried); 0.8.9: + the Mallard, + 13 new models (all untried), - the Boxville (no wheel)
           'trials (unique versions aside; + 7 learned from saves): badges 19 aircraft, 2 police (the 2 police looks; 0.6.5 the police builds '
           'riot, montagne_police and the 3 learned ones withheld), 51 shared, 29 untried (ambulance2 withheld); 112 without')
     check(nv.trial(off['thrax'], {'thrax'}) is None, 'trials: a model in tested.json loses its badge')
     c = nv.catalog()
-    check(len(c['items']) == 472 and sum(x[1] for x in c['classes']) == 472 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
+    check(len(c['items']) == 492 and sum(x[1] for x in c['classes']) == 492 and all(i['cls'] in nv.CLASS_ORDER for i in c['items'])
           and sum(1 for i in c['items'] if i['police']) == 18 and dict(c['classes']).get('police') == 20 and dict(c['classes']).get('emergency') == 3,
-          'catalog(): 472 items (0.6.5: + 20 police configurations, - the 6 police builds; 0.8.4: + 20 standouts; 0.8.9: + 80, 2 configurations are their unique car), class counts add up, every class mapped; Police 20, Fire & EMS 3')
+          'catalog(): 492 items (allcars: + 20 trucks, buses and the jet; 0.6.5: + 20 police configurations, - the 6 police builds; 0.8.4: + 20 standouts; 0.8.9: + 80, 2 configurations are their unique car), class counts add up, every class mapped; Police 20, Fire & EMS 3')
     # 0.8.9: only the 20 standouts of standouts.json have their own photo; the other one-off looks show their model's
     own_photo = {i['id'] for i in c['items'] if i['standout'] and i['pic'] in nv.standout_pics()}
     check(len(own_photo) == 20 and all((i['pic'] is None) == (i['credit'] is None) for i in c['items'])
-          and [i['id'] for i in c['items'] if not i['pic']] == ['pulsebike']
+          and [i['id'] for i in c['items'] if not i['pic']] == ['bison4', 'pulsebike']     # allcars: no picture of the '95 Bison (no new pictures)
           and all(os.path.isfile(os.path.join(HERE, 'standouts', i['pic'] + '.webp') if i['pk'] == 's' else os.path.join(HERE, 'neon', 'pictures', 'vehicles', i['pic'] + '.webp')) for i in c['items'] if i['pic'])
           and all((i['pk'] == 's') == (i['id'] in own_photo) for i in c['items']),
           'catalog(): a picture only with its credit label, the file exists (standout photos in engine/standouts); pulsebike has none')
@@ -971,8 +1018,9 @@ def case_vectors(saves):
     a = log['vehicles'][0]
     full_check('TV2 save02+buffalo', b, new, log)
     # 0.8.3: the buffalo build's one plate_text word is left out (141 parts, not 142) and the record is numbered
-    check(len(b) == 2309712 and len(new) == 2312208 and log['rows'] == [20, 21] and log['items'] == [5786, 5787],
-          'TV2: file 2,309,712 -> 2,312,208 bytes, rows 20 -> 21, Items 5,786 -> 5,787')
+    # 1.2.7: + the Buffalo's trunk row (vehicle_trunk_storage_4): 80 bytes more, one Item more than up to 1.2.6
+    check(len(b) == 2309712 and len(new) == 2312288 and log['rows'] == [20, 21] and log['items'] == [5786, 5788],
+          'TV2: file 2,309,712 -> 2,312,288 bytes, rows 20 -> 21, Items 5,786 -> 5,788 (the car and its trunk row)')
     t, reg, recs = table(new)
     blob = bytes(recs[-1]['$0x08ccb621']['$data'])
     check(blob[:42].hex() == '96020000' '00000000' '0a000000' '01000000' '41d8c58f' 'c616d5ed' + struct.pack('<H', number_of(a['key'])).hex()
@@ -992,9 +1040,9 @@ def case_vectors(saves):
     full_check('TV1 save03+buffalo (cars)', b3, new3, log3, 'cars')
     t3, _, recs3 = table(new3)
     blob3 = bytes(recs3[-1]['$0x08ccb621']['$data'])
-    check(len(new3) == 2116128 and log3['rows'] == [40, 41] and log3['cars'] == [19, 20] and t3['$0xc5730137'][40] == 182
+    check(len(new3) == 2116208 and log3['rows'] == [40, 41] and log3['cars'] == [19, 20] and t3['$0xc5730137'][40] == 182
           and t3['$0x6a775761'][40] == -472583882 and blob3[-8:-4] == struct.pack('<I', 1644438779),
-          'TV1: 2,116,128 bytes, rows 40 -> 41, cars 19 -> 20, parent 182, radio -472583882, footer 1644438779')
+          'TV1: 2,116,208 bytes (1.2.7: with its trunk row), rows 40 -> 41, cars 19 -> 20, parent 182, radio -472583882, footer 1644438779')
     # signs: keys, items and configs on both sides of 2^31
     for sd in range(1, 400):                     # 0.8.3: a key and a serial both >= 2^31
         seed(sd)
@@ -1085,10 +1133,12 @@ def case_limits(saves):
     check(l3['cars'] == [19, 40] and raises('phone_full', nv.add_phone_cars, n3, [f3[21]], rule='cars'),
           'limit: memory.dat takes exactly 21 more cars, then full')
     check(raises('phone_full', nv.add_phone_cars, saves['save04.dat'], ['akane']), 'limit: SARC0004 (41 rows) full under rule rows')
-    check(raises('items_limit', nv.add_phone_cars, b, ['akane'], items_max=5786)
-          and nv.add_phone_cars(b, ['akane'], items_max=5787)[1]['items'] == [5786, 5787]
-          and raises('items_limit', nv.add_phone_cars, b, ['akane', 'aleutian'], items_max=5787)
-          and nv.phone_state(b, items_max=5786)['why'] == 'items', 'limit: the Items ceiling (items_max)')
+    check(raises('items_limit', nv.add_phone_cars, b, ['akane'], items_max=5787)
+          and nv.add_phone_cars(b, ['akane'], items_max=5788)[1]['items'] == [5786, 5788]
+          and raises('items_limit', nv.add_phone_cars, b, ['akane', 'aleutian'], items_max=5789)
+          and nv.add_phone_cars(b, ['akane', 'aleutian'], items_max=5790)[1]['items'] == [5786, 5790]
+          and nv.phone_state(b, items_max=5786)['why'] == 'items',
+          'limit: the Items ceiling (items_max) counts the car and its trunk row (1.2.7: 2 Items for an Akane)')
 
 
 def case_again(saves):
@@ -1162,7 +1212,7 @@ def case_undo(saves):
 def case_refusals(saves):
     print('-- refusals', flush=True)
     b = saves['save02.dat']
-    check(all(raises('not_in_catalog', nv.add_phone_cars, b, [i]) for i in ('nosuchcar', 'airgator', 'airbus', '', None, 7)),
+    check(all(raises('not_in_catalog', nv.add_phone_cars, b, [i]) for i in ('nosuchcar', 'airgator', 'dump', '', None, 7)),     # allcars: the Airbus is offered now; the Dump has no build
           'refuse: unknown id, a boat, a model with no build, junk')
     check(raises('no_street_vehicle', nv.add_phone_cars, saves['save06.dat'], ['akane']), 'refuse: no vehicle out of a garage')
     ents, secs, gaps, head, tail = money._load(b)
@@ -1321,7 +1371,7 @@ def case_policy(saves):
               'patched patch: a user policy refuses trials and Items above 5,832 (save01 is at 5,832)')
     seed(53)
     o1, l1 = mp.patch(saves['save01.dat'], [dict(ch, value=21, newValue=22, pick=['akane'])], OWNER)
-    check(l1[0]['itemsOver'] and l1[0]['items'] == [5832, 5833], 'patched patch: the owner policy goes above 5,832 with itemsOver set')
+    check(l1[0]['itemsOver'] and l1[0]['items'] == [5832, 5834], 'patched patch: the owner policy goes above 5,832 with itemsOver set')
     items = mp.scan(b, OWNER)['items']
     car = next((i for i in items if i['kind'] == 'car' and i.get('model') == 'comet7' and not i['value']), None)
     ward = next((i for i in items if i['kind'] == 'wardrobe' and i['inv'] == 0), None)
@@ -1698,8 +1748,11 @@ def case_items(saves):
     free = [i for i in sorted(nv.catalog_data()['offer']) if not nv.trial(nv.catalog_data()['offer'][i], set())
             and i not in nv.owned_ids(b2)]
     seed(95)
-    check(raises('items_limit', nv.add_phone_cars, b2, free[:5], items_max=5790)
-          and nv.add_phone_cars(b2, free[:4], items_max=5790)[1]['items'] == [5786, 5790], 'items: 5 refused, 4 fit')
+    need = [nv.items_add(nv.catalog_data()['offer'][i]) for i in free]
+    fit = max(j for j in range(len(free) + 1) if sum(need[:j]) <= 4)
+    check(1 <= fit < 4 and raises('items_limit', nv.add_phone_cars, b2, free[:fit + 1], items_max=5790)
+          and nv.add_phone_cars(b2, free[:fit], items_max=5790)[1]['items'] == [5786, 5786 + sum(need[:fit])],
+          'items: the ceiling counts every Item a car brings (1.2.7: its trunk row too): %d cars (%d Items) fit under 5,790, one more is refused' % (fit, sum(need[:fit])))
     ents, secs = money._load(b2)[:2]
     row = nv.phone_items(ents, secs, {'phone': True, 'items_max': 5790})[0]
     check(row['room'] == row['roomRows'] == row['roomCars'] == 4 and row['max'] == 24, 'items: the scan row\'s room and max follow')

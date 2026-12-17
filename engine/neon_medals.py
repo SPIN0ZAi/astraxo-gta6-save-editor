@@ -20,7 +20,18 @@ again, all 42 medals are gold.
 
 Neon Tide's note: the 42 golds unlock the trophy "The Shootist" when the game loads the save, and gold plating then
 shows on the Finishes page. A trophy cannot be taken back, so the page warns first. Trial until the owner's PS5 test.
-Our own code."""
+Our own code.
+
+1.2.7 (2026-12-16; Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0: activities2.py SHOOTING RANGE
+RECORDS and RANGE CHEATS, GitHub #117, #366, #378): the stats alone left the map and the in-challenge medals at the old
+medal (the courses' records in ContentPools ba7a26ca), and the three range cheats locked (Max Ammo, Infinite Ammo, No
+Reload: the game unlocks them at 25 medals, and checks only when a medal is won). On a real save (session
+20261207-023650 SARC0004) the five range pools read 0 of 4 won before and after this write. So after the stats, his
+whole-line write runs on the result (_records: activities2.apply, shootingranges 'full'): the missing pairs of every
+course in the pools the game has made, and the cheats whose counter reads 25 or more. A range the game has not made a
+pool for yet is skipped (open it once in the game); when his write refuses the save, the stats stand alone and the log
+says why ('records': {'skipped': code}). His write is checked again here: only the stats, ContentPools, the two unlock
+lists and the challenge section may change, and all 42 medals still read gold."""
 import json
 import os
 import sys
@@ -163,9 +174,9 @@ def read(b):
     return {'state': 'open' if gold == ALL else 'locked', 'gold': gold, 'all': ALL}
 
 
-def apply(b):
+def apply(b, records=True):
     """Gold medals: b -> (new bytes, log). Raises MedalError('nodata' | 'missing' | 'layout' | 'verify_failed'),
-    writing nothing."""
+    writing nothing. records=False: the stats alone, as before 1.2.7 (the tests compare the two)."""
     don = donor()
     if not don:
         raise MedalError('nodata')
@@ -176,8 +187,9 @@ def apply(b):
         raise MedalError('layout')
     txt = secs[i]
     gold, edits = _plan(txt, don)
-    if not edits:
-        return b, {'gold': gold, 'to': gold, 'stats': 0}
+    if not edits:                                      # all gold: only what his whole-line write still adds (1.2.7)
+        out, more = _records(b) if records else (b, {})
+        return out, dict({'gold': gold, 'to': gold, 'stats': 0}, **(more if out != b else {}))
     new = txt
     for g, rows in edits.items():
         a, z = _span(new, g)
@@ -210,4 +222,45 @@ def apply(b):
         raise MedalError('verify_failed')
     if read(out) != {'state': 'open', 'gold': ALL, 'all': ALL}:
         raise MedalError('verify_failed')
-    return out, {'gold': gold, 'to': ALL, 'stats': sum(len(r) for r in edits.values())}
+    out, more = _records(out) if records else (out, {})
+    return out, dict({'gold': gold, 'to': ALL, 'stats': sum(len(r) for r in edits.values())}, **more)
+
+
+def _records(b):
+    """(bytes, {'records': ..., 'cheats': [...]}) after Save Garage's whole shooting-ranges write on the gold save b (see
+    the module text): the courses' records and the range cheats. b itself, with 'records': {'skipped': code}, when his
+    write refuses the save; MedalError('verify_failed') when its result changes more than it may."""
+    from sgx import activities2, challenges, featurelib as fl
+    try:
+        out, log = activities2.apply(b, {'lines': ['shootingranges'], 'level': {'shootingranges': 'full'}})
+    except money.SaveError as e:
+        return b, {'records': {'skipped': str(e)}, 'cheats': []}
+    except fl.FeatureError as e:
+        return b, {'records': {'skipped': str(e) or 'refused'}, 'cheats': []}
+    if out == b:
+        return b, {'records': {'pairs': 0, 'pools': 0, 'skipped': 0}, 'cheats': []}
+    may = {SEC_STAT & 0xffffffff, activities2.POOLS & 0xffffffff, challenges.SEC & 0xffffffff} \
+        | {h & 0xffffffff for h in (0x6df5d2cf, 0x7f587594)}          # the two unlock lists (activities2 THE UNLOCK LISTS)
+    try:
+        e0, s0, *_ = money._load(b)
+        e1, s1, *_ = money._load(out)
+    except money.SaveError:
+        raise MedalError('verify_failed')
+    if [e[0] for e in e0] != [e[0] for e in e1] or any(s0[n] != s1[n] for n in range(len(s0)) if e0[n][0] & 0xffffffff not in may):
+        raise MedalError('verify_failed')
+    # his writer leaves the file longer than ours would (padding after the data); the Money tab's writes are money's, and
+    # this one stays one of them: the same sections, written back by money._rebuild, so the result round-trips
+    _, _, gaps, head, tail = money._load(b)
+    out = money._rebuild(head, [list(e) for e in e1], list(s1), gaps, tail)
+    try:
+        e2, s2, *_ = money._load(out)
+    except money.SaveError:
+        raise MedalError('verify_failed')
+    if [e[0] for e in e2] != [e[0] for e in e1] or list(s2) != list(s1):
+        raise MedalError('verify_failed')
+    if read(out) != {'state': 'open', 'gold': ALL, 'all': ALL}:
+        raise MedalError('verify_failed')
+    rec = next((x for x in log if x.get('what') == 'race_records'), {})
+    added = rec.get('added') if isinstance(rec.get('added'), dict) else {}
+    return out, {'records': {'pairs': sum(added.values()), 'pools': len(added), 'skipped': len(rec.get('skipped') or ())},
+                 'cheats': [x.get('cheat') for x in log if x.get('what') == 'cheat' and x.get('source') == 'shootingranges']}

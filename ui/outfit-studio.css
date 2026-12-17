@@ -15,28 +15,34 @@
 :is(.ost-howb,.ost-fold)[aria-expanded="true"]>.ico:last-child{transform:rotate(180deg)}
 .ost-howb:hover{color:#fff;background:rgba(255,255,255,.08)}
 .ost-step .ost-howb{margin-left:auto}
+/* 2026-12-16 (Outfit Studio 2): a step's head line: its number and title, then what belongs to it (the code box, the tools) */
+.ost{--ost-stick:var(--stick,10px)}
+.ost-sec-h{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 2px 12px}
+.ost-sec-h>.ost-step{margin:0}
+.ost-sec-h>.ost-code{flex:1 1 420px;margin:0}
+.ost-sec-h>.ost-howb{margin-left:auto}
 .ost-how{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:0;padding:0;list-style:none;counter-reset:ost}
 .ost-how li{position:relative;padding:13px 14px 13px 48px;border-radius:14px;color:var(--ink-2);font-size:14px;line-height:1.42;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px var(--line-2);counter-increment:ost}
 .ost-how li::before{content:counter(ost);position:absolute;left:13px;top:12px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:800 13px/1 var(--font-num);color:#fff;background:rgba(var(--ost-c),.6)}
 .ost-loading{display:flex;flex-direction:column;gap:8px}
 .ost-foot{margin:0}
-:is(.ost-whoc,.ost-howb,.ost-fold,.ost-tab,.ost-x,.ost-swatch,.ost-sw-more,.ost-look-more button):focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px}
+:is(.ost-whoc,.ost-howb,.ost-fold,.ost-tab,.ost-x,.ost-swatch,.ost-sw-more,.ost-look-more button,.ost-3d-switch):focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px}
 
 
 /* ---- 2: the outfits of the save, in even rows ---- */
-.ost-outfits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-.ost-of{position:relative;display:flex;align-items:center;gap:11px;min-width:0;min-height:84px;padding:8px 10px 8px 8px;box-sizing:border-box;border-radius:16px;border:1px solid var(--line-2);background:linear-gradient(180deg,#1d1139,#130b2a);transition:transform .24s var(--ease-spring),border-color .16s,box-shadow .24s}
+.ost-outfits{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px}
+.ost-of{position:relative;display:flex;align-items:center;gap:9px;min-width:0;min-height:58px;padding:6px 8px 6px 6px;box-sizing:border-box;border-radius:14px;border:1px solid var(--line-2);background:linear-gradient(180deg,#1d1139,#130b2a);transition:transform .24s var(--ease-spring),border-color .16s,box-shadow .24s}
 .ost-of:hover{transform:translateY(-3px);border-color:rgba(var(--ost-c),.75);box-shadow:0 16px 26px -18px rgba(var(--ost-c),.95)}
 .ost-of:active{transform:scale(.97);transition-duration:.07s}
 .ost-of:has(.bx-hit:focus-visible){outline:2.5px solid var(--cyan);outline-offset:2px}
 .ost-of.on{border-color:rgb(var(--ost-c));background:linear-gradient(105deg,rgba(var(--ost-c),.36),rgba(var(--ost-c),.07) 75%),#160c30;box-shadow:0 0 0 1.5px rgb(var(--ost-c)),0 16px 28px -18px rgb(var(--ost-c))}
-.ost-of>.ost-mosaic{flex:none;width:66px;height:66px;border-radius:12px;overflow:hidden}
+.ost-of>.ost-mosaic{flex:none;width:46px;height:46px;border-radius:10px;overflow:hidden}
 .ost-of-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.ost-of-t>b{display:flex;align-items:center;gap:6px;font:750 15.5px/1.22 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.ost-of-t>b{display:flex;align-items:center;gap:6px;font:750 14px/1.2 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
 .ost-of-t>b .ico{flex:none;width:16px;height:16px;color:var(--muted)}
-.ost-of-t>small{color:var(--muted);font:500 12.5px/1.3 var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ost-of-t>small{color:var(--muted);font:500 12px/1.25 var(--font-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ost-of.free .ost-of-t>b{color:var(--ink-2);font-weight:650}
-.ost-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.ost-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .ost-pills:empty{display:none}
 .ost-pill{display:inline-flex;align-items:center;gap:3px;padding:3.5px 7px;border-radius:7px;font:700 11px/1.1 var(--font-ui);font-style:normal;color:var(--ink-2);background:rgba(255,255,255,.11)}
 .ost-pill .ico{width:11px;height:11px;stroke-width:2.6}
@@ -61,10 +67,10 @@
 .ost-mosaic.n3>span:first-child{grid-row:span 2}
 .ost .ost-mosaic .pic-box{position:absolute;inset:4%;width:auto;height:auto;aspect-ratio:auto;background:none}
 /* the line for the picked outfit: a code in, its code out, empty it */
-.ost-code{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:12px;padding:9px;border-radius:17px;background:linear-gradient(180deg,#1b1037,#130a29);box-shadow:inset 0 0 0 1px var(--line-2)}
+.ost-code{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding:6px;border-radius:15px;background:linear-gradient(180deg,#1b1037,#130a29);box-shadow:inset 0 0 0 1px var(--line-2)}
 .ost-code-in{position:relative;flex:1 1 280px;display:flex;align-items:center;min-width:0}
 .ost-code-in>.ico{position:absolute;left:14px;width:19px;height:19px;color:var(--cyan-hi);pointer-events:none}
-.ost-code-in>input{width:100%;min-height:44px;padding:0 50px 0 44px;border-radius:12px;border:1.5px solid var(--line-2);background:rgba(7,4,22,.75);color:var(--ink);font:500 15px/1.2 var(--font-ui);transition:border-color .16s,box-shadow .16s}
+.ost-code-in>input{width:100%;min-height:40px;padding:0 50px 0 44px;border-radius:12px;border:1.5px solid var(--line-2);background:rgba(7,4,22,.75);color:var(--ink);font:500 15px/1.2 var(--font-ui);transition:border-color .16s,box-shadow .16s}
 .ost-code-in>input::placeholder{color:var(--faint)}
 .ost-code-in>input:hover{border-color:var(--line-3)}
 .ost-code-in>input:focus{outline:0;border-color:var(--cyan);box-shadow:0 0 0 4px rgba(43,228,240,.16)}
@@ -73,10 +79,8 @@
 .ost-file:has(input:focus-visible){outline:2.5px solid var(--cyan)}
 .ost-file .ico{width:19px;height:19px}
 .ost-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0}
-.ost .ost-code .btn{min-height:44px;padding:0 15px;font-size:14.5px}
-.ost .ost-code .btn.ghost{font-size:13.5px;padding:0 13px}
+.ost .ost-code .btn{min-height:40px;padding:0 15px;font-size:14px}
 .ost .btn .ico{flex:none;width:17px;height:17px}
-.ost-code-b{display:flex;flex-wrap:wrap;gap:8px}
 .ost-res{flex:1 0 100%;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:flex-start;gap:9px 11px;min-width:0;padding:11px 12px;border-radius:12px;font-size:14px;line-height:1.42;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--line-2);animation:ostIn .2s var(--ease-out)}
 .ost-res>.ico{flex:none;width:19px;height:19px;margin-top:1px}
 .ost-res>div{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
@@ -89,22 +93,66 @@
 .ost-filemany .bx-chip{min-height:34px;padding:0 11px;font-size:13px}
 
 /* ---- 3: the figure, what is on, and the clothes ---- */
-.ost-body{--ost-fit:calc(100vh - var(--stick,10px) - var(--ost-foot,120px));display:grid;grid-template-columns:356px minmax(0,1fr);gap:16px;align-items:start}
+.ost-body{--ost-say:64px;--stick:calc(var(--ost-stick) + var(--ost-say) + 10px);--ost-fit:calc(100vh - var(--stick,10px) - var(--ost-foot,120px));display:grid;grid-template-columns:356px minmax(0,1fr);gap:10px 16px;align-items:start}
+.ost-body>:is(.ost-left-col,.ost-pick){grid-row:2}
 /* what is on takes the height that is left and scrolls; in a window too low for all three the column scrolls as a whole, Save
    stays at its lower edge (8 px more on each side: room for the cards' glow) */
 .ost-left-col{position:sticky;top:calc(var(--stick,10px) - 8px);box-sizing:border-box;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(var(--ost-fit) + 16px);margin:-8px;padding:8px;overflow:hidden auto;scrollbar-width:none}
 .ost-board{flex:none;min-width:0}
 .ost-side{display:contents}
-.ost-left-col .ost-save{position:sticky;bottom:0;z-index:2}
+.ost-left-col .ost-save{position:relative;z-index:2}   /* 2026-12-16: in the flow, never over the list (the answer line and the page's bar say what to do) */
+/* 2026-12-16 (the owner: "have a clean message, so the user doesn't get confused"): the answer line. What the last tap did, or
+   what to do next; the button that fixes it; Undo and Redo. Over the figure and the clothes, always in view (one line high:
+   its full words are its title); in one column it stays at the bottom, over the page's bar */
+.ost-say{grid-column:1/-1;grid-row:1;position:sticky;top:var(--ost-stick);z-index:6;box-sizing:border-box;display:flex;align-items:center;gap:8px 12px;min-width:0;height:var(--ost-say);padding:7px 8px 7px 12px;border-radius:16px;
+  --say:var(--ost-c);background:linear-gradient(100deg,rgba(var(--say),.3),rgba(var(--say),.08) 62%),#1a0f36;box-shadow:inset 0 0 0 1.5px rgba(var(--say),.55),0 14px 26px -16px rgba(0,0,0,.95);animation:ostSay .26s var(--ease-out)}
+.ost-say:is(.is-on,.is-ok){--say:47,208,142}.ost-say.is-off{--say:255,138,61}.ost-say.is-bad{--say:255,80,120}.ost-say.is-ask{--say:255,200,107}.ost-say:is(.is-tip,.is-info){--say:79,200,255}
+.ost-say>.ico{flex:none;width:22px;height:22px;color:rgb(var(--say))}
+.ost-say>.ost-look-pic{width:46px;height:46px;margin:0;box-shadow:0 0 0 2px rgba(var(--say),.8)}
+.ost-say-t{flex:1 1 160px;min-width:0;margin:0;font:500 14px/1.35 var(--font-ui);color:var(--ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.ost-say-t b{color:var(--ink);font-weight:750}
+.ost-say-fix{flex:0 1 auto;display:flex;gap:6px;min-width:0;max-width:60%;overflow:auto hidden;scrollbar-width:none}
+.ost-say-fix>.btn,.ost-say-fix .bx-chip{flex:none;min-height:34px;padding:0 11px;font-size:13px;white-space:nowrap}
+.ost-way-c{display:flex;flex-wrap:wrap;gap:5px}
+.ost-say-fix>.ost-way-c{flex-wrap:nowrap}
+.ost-way-c .bx-chip{min-height:30px;padding:0 10px;border-radius:9px;font-size:12.5px}
+.ost-say-h{flex:none;display:flex;gap:6px;margin-left:auto}
+.ost-back{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border-radius:12px;cursor:pointer;color:var(--ink);font:700 13px/1 var(--font-ui);background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);transition:background-color .16s,transform .16s var(--ease-spring)}
+.ost-back .ico{flex:none;width:17px;height:17px}
+.ost-back:hover:not(:disabled){background:rgba(255,255,255,.18)}
+.ost-back:active:not(:disabled){transform:scale(.94)}
+.ost-back:disabled{opacity:.38;cursor:default}
+.ost-back:focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px}
+@keyframes ostSay{from{opacity:.4;transform:translateY(-3px)}to{opacity:1;transform:none}}
+/* the tools over the figure */
+.ost-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
+.ost-tool{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 12px;border-radius:12px;cursor:pointer;color:var(--ink-2);font:650 13px/1 var(--font-ui);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.11);transition:background-color .16s,color .16s,transform .16s var(--ease-spring)}
+.ost-tool .ico{flex:none;width:18px;height:18px;color:var(--cyan-hi)}
+.ost-tool:hover:not(:disabled){color:#fff;background:rgba(255,255,255,.14)}
+.ost-tool:active:not(:disabled){transform:scale(.95)}
+.ost-tool.on{color:var(--dark);background:var(--ost-gold)}.ost-tool.on .ico{color:var(--dark)}
+.ost-tool:disabled{opacity:.4;cursor:default}
+.ost-tool:focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px}
+.ost-lookbox[hidden],.ost-adv[hidden]{display:none}
 .ost-lookbox{flex:0 1 auto;min-height:150px;box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:13px 6px 10px 12px;border-radius:18px;overflow:hidden;background:linear-gradient(180deg,rgba(40,24,78,.72),rgba(19,11,42,.72));box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
 .ost-lookhead{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding-right:6px}
 .ost-lookhead b{font-size:16.5px;line-height:1.2}
-.ost-lookhead small{flex-basis:100%;color:var(--peach,#ffc9a8);font-size:12.5px;line-height:1.35}
+.ost-lookhead small{order:3;flex-basis:100%;color:var(--peach,#ffc9a8);font-size:12.5px;line-height:1.35}
+.ost-advb{all:unset;order:2;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:32px;margin-left:auto;padding:0 10px;border-radius:10px;cursor:pointer;color:var(--ink-2);font:650 12.5px/1 var(--font-ui);background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:background-color .16s,color .16s}
+.ost-advb .ico{flex:none;width:15px;height:15px;color:var(--cyan-hi)}
+.ost-advb:hover{color:#fff;background:rgba(255,255,255,.14)}
+.ost-advb:focus-visible{outline:2.5px solid var(--cyan);outline-offset:2px}
 .ost-num{min-width:22px;padding:0 7px;box-sizing:border-box;border-radius:999px;font:800 12.5px/22px var(--font-num);text-align:center;color:var(--dark);background:var(--g-sunset)}
 .ost-lookscroll{flex:0 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.34) transparent;padding-right:6px}   /* 2026-12-12: its scroll bar easy to see and to grab */
 .ost-look{position:relative;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
 .ost-look-row{position:relative;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 6px;border-radius:12px;background:rgba(255,255,255,.045);transition:background-color .16s,opacity .16s}
-.ost-look-row:hover{background:rgba(255,255,255,.1)}
+.ost-look-row:hover,.ost-look-row.open{background:rgba(255,255,255,.1)}
+.ost-look-row.open{box-shadow:inset 0 0 0 1px rgba(var(--ost-c),.55)}
+.ost-row-hit{all:unset;position:absolute;inset:0;border-radius:12px;cursor:pointer}
+.ost-look-row.open>.ost-row-hit{bottom:auto;height:54px}
+.ost-look-row:has(>.ost-row-hit:focus-visible){outline:2.5px solid var(--cyan);outline-offset:1px}
+.ost-look-row>:is(.ost-look-pic,.ost-look-t){pointer-events:none}
+.ost-look-row>:is(.ost-x,.ost-menu){position:relative;z-index:1}
 .ost-look-row.pop{animation:ostRow .42s var(--ease-out)}
 @keyframes ostRow{0%{background:rgba(255,200,107,.5);transform:translateX(-10px)}100%{transform:none}}
 .ost-look-pic{flex:none;position:relative;width:44px;height:44px;margin-right:2px;border-radius:9px;overflow:hidden;background:var(--ost-lit)}
@@ -125,7 +173,11 @@
 .ost-look-row.gone{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .ost-look-row.gone .ost-look-pic{filter:grayscale(.8);opacity:.6}
 .ost-look-row.gone .ost-look-t b{text-decoration:line-through;color:var(--muted);font-weight:500}
-.ost-menu{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;padding:3px 0 4px 52px;animation:ostIn .16s var(--ease-out)}
+.ost-menu{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:3px 0 4px 52px;animation:ostIn .16s var(--ease-out)}
+.ost-row-cols{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:7px;--dot:20px}
+.ost-row-cols small{color:var(--muted);font-size:12px}
+.ost-menu>.ost-way-c{flex:1 0 100%}
+.ost-menu-b{display:flex;flex-wrap:wrap;gap:6px}
 .ost .ost-menu .btn{min-height:32px;white-space:normal;text-align:left}
 .ost-x{all:unset;flex:none;box-sizing:border-box;display:grid;place-items:center;width:29px;height:29px;border-radius:50%;cursor:pointer;color:var(--ink-2);background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);transition:background-color .16s,color .16s,transform .16s var(--ease-spring)}
 .ost-x .ico{width:15px;height:15px;stroke-width:2.3}
@@ -156,14 +208,13 @@
   .ost-3d .s3d-cams button{height:46px}
   .ost-3d .s3d-cams button>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
-.ost-3d-bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0 0 8px}
 .ost-3d-switch{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:999px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);font-size:13px}
 .ost-3d-switch:focus-visible{outline:2px solid rgba(var(--ost-c,255,79,154),.9);outline-offset:2px}
 .ost-3d-knob{position:relative;width:30px;height:17px;border-radius:999px;background:rgba(255,255,255,.18);transition:background .2s}
 .ost-3d-knob::after{content:'';position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:transform .2s}
 .ost-3d-switch.on .ost-3d-knob{background:rgb(var(--ost-c,255,79,154))}
 .ost-3d-switch.on .ost-3d-knob::after{transform:translateX(13px)}
-.ost .ost-3d-miss{display:flex;gap:6px;align-items:flex-start;margin:6px 2px 0;font-size:12.5px;line-height:1.4;max-height:54px;overflow:auto;scrollbar-width:thin}
+.ost .ost-3d-miss{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;margin:6px 2px 0;font-size:12.5px;line-height:1.4;max-height:54px;overflow:auto;scrollbar-width:thin}
 .ost-3d-miss .ico{flex:none;width:14px;height:14px;margin-top:1px}
 
 /* ---- the flat board, while 3D is off: the portrait card and a slot for each body place ---- */
@@ -215,11 +266,11 @@
 .ost-main{min-width:0}
 /* no card shows in the gap over the sticky bar or at its round corners */
 .ost-main::before{content:"";position:sticky;top:calc(var(--stick,10px) - 12px);z-index:4;display:block;height:36px;margin:0 0 -36px;background:linear-gradient(180deg,#190f35 62%,transparent);pointer-events:none}
-.ost-areas{position:sticky;top:var(--stick,10px);box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;max-height:var(--ost-fit,calc(100vh - 130px));overflow:hidden auto;scrollbar-width:none;padding:6px;border-radius:20px;background:linear-gradient(180deg,rgba(34,20,68,.9),rgba(14,8,32,.9));box-shadow:inset 0 0 0 1px var(--line-2)}
-.ost-tab{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:50px;padding:6px 3px 5px;border-radius:14px;cursor:pointer;text-align:center;color:var(--ink-2);
+.ost-areas{position:sticky;top:var(--stick,10px);box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:3px;max-height:var(--ost-fit,calc(100vh - 130px));overflow:hidden auto;scrollbar-width:none;padding:6px;border-radius:20px;background:linear-gradient(180deg,rgba(34,20,68,.9),rgba(14,8,32,.9));box-shadow:inset 0 0 0 1px var(--line-2)}
+.ost-tab{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:40px;padding:4px 3px;border-radius:14px;cursor:pointer;text-align:center;color:var(--ink-2);
   background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05) 44%,rgba(255,255,255,.02)),#23153f;box-shadow:inset 0 1px 0 rgba(255,255,255,.24),inset 0 0 0 1px rgba(255,255,255,.09),0 2px 0 #0b0619,0 9px 14px -9px #000;
   transition:transform .28s var(--ease-spring),box-shadow .2s,background-color .16s,color .16s}
-.ost-tab>.ico{width:21px;height:21px;color:var(--cyan-hi);filter:drop-shadow(0 4px 7px rgba(43,228,240,.4));transition:transform .28s var(--ease-spring),color .16s}
+.ost-tab>.ico{width:19px;height:19px;color:var(--cyan-hi);filter:drop-shadow(0 4px 7px rgba(43,228,240,.4));transition:transform .28s var(--ease-spring),color .16s}
 .ost-tab>span{max-width:100%}
 .ost-tab b{display:block;font:650 11.5px/1.1 var(--font-ui);overflow-wrap:anywhere;hyphens:auto}
 .ost-tab small{position:absolute;top:6px;right:7px;font:700 10px/1 var(--font-num);font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -236,6 +287,28 @@
 
 /* ---- the cards ---- */
 .ost .ost-top{margin-bottom:12px;gap:8px}
+.ost-filters{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ost .ost-filters .bx-chip{gap:6px}
+.ost-filters .bx-chip>.ico{width:16px;height:16px}
+.ost-trayb>.ico:last-child{width:14px;height:14px;transition:transform .2s var(--ease-out)}
+.ost-trayb[aria-expanded="true"]>.ico:last-child{transform:rotate(180deg)}
+.ost-clear{color:var(--ink)}
+.ost-tray{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:5px;animation:ostIn .16s var(--ease-out)}
+.ost-tray .bx-chip{min-height:31px;padding:0 10px;border-radius:9px;font-size:12.5px;gap:6px}
+.ost-fam{flex:none;width:14px;height:14px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.4)}
+.ost-said{display:flex;align-items:center;gap:7px;margin:-4px 2px 10px}
+.ost-said .ico{flex:none;width:15px;height:15px}
+.ost-hidden-n{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:16px 2px 0;padding:10px 12px;border-radius:12px;font-size:13px;color:var(--ink-2);background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--line-2)}
+.ost-hidden-n>.ico{flex:none;width:17px;height:17px;color:var(--muted)}
+.ost-hidden-n>span{flex:1 1 200px}
+.ost-fav{all:unset;position:absolute;right:7px;top:7px;z-index:3;box-sizing:border-box;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;cursor:pointer;color:#fff;background:rgba(12,6,30,.62);transition:opacity .16s,transform .16s var(--ease-spring),background-color .16s}
+.ost-fav .ico{width:17px;height:17px;stroke-width:2.2}
+.ost-fav:hover{transform:scale(1.12);background:rgba(12,6,30,.85)}
+.ost-fav:active{transform:scale(.88)}
+.ost-fav.on{color:#ff4f9a}.ost-fav.on .ico{fill:currentColor}
+.ost-fav:focus-visible{opacity:1;outline:2.5px solid var(--cyan);outline-offset:1px}
+@media (hover:hover){.ost-fav:not(.on){opacity:0}.ost-card:hover .ost-fav{opacity:1}}
+.ost-favs>.ico{color:#ff7eb6}
 .ost .bx-search{flex-basis:200px}
 .ost .ost-own{padding:0 13px 0 11px}
 .ost .ost-cos .trial-chip{margin-left:7px}   /* 2026-12-13 (Trial): the "Costume pieces" filter */
@@ -318,6 +391,8 @@
 .ost-bad>.ico{flex:none;width:18px;height:18px;color:#ff9fb3}
 .ost-bad .ost-look-t{flex-basis:130px}
 .ost-bad .ost-look-t small{white-space:normal;color:var(--ink-2)}
+.ost-bad-pics{flex:none;display:flex;padding-right:10px}
+.ost-bad-pics>.ost-look-pic{width:36px;height:36px;margin-right:-10px;box-shadow:0 0 0 2px #3b1430}
 .ost-fix{flex:1 0 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 .ost-others{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px;color:var(--ink-2)}
 .ost-others .bx-chip{min-height:32px;padding:0 10px;font-size:12.5px;gap:5px}
@@ -339,13 +414,17 @@
 .ost .ost-stays{margin:0;font-size:12px;line-height:1.4}
 
 /* ---- advanced options, the space in the save ---- */
-.ost-end{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
 .ost-adv,.ost-space{box-sizing:border-box;min-width:0;border-radius:18px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px var(--line-2)}
 .ost-fold{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;min-height:54px;padding:0 16px;border-radius:18px;cursor:pointer;color:var(--ink);transition:background-color .16s}
 .ost-fold:hover{background:rgba(255,255,255,.05)}
 .ost-fold b{flex:1;font:750 16px/1.2 var(--font-ui)}
 .ost-fold .ico{flex:none;width:20px;height:20px;color:var(--cyan-hi)}
 .ost-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px 18px;padding:4px 16px 16px}
+.ost-side .ost-adv{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin;background:linear-gradient(180deg,rgba(40,24,78,.72),rgba(19,11,42,.72))}
+.ost-adv-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 6px 16px}
+.ost-adv-h>b{display:flex;align-items:center;gap:8px;font:750 15.5px/1.2 var(--font-ui)}
+.ost-adv-h .ico{flex:none;width:17px;height:17px;color:var(--cyan-hi)}
+.ost-side .ost-fields{grid-template-columns:minmax(0,1fr);gap:14px;padding:4px 14px 14px}
 .ost-field{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
 .ost-field.wide{grid-column:1/-1}
 .ost-field>b{font:700 14px/1.25 var(--font-ui)}
@@ -372,7 +451,7 @@
 @container ost-pick (min-width:860px){   /* room for two columns of tiles */
   .ost-pickin{grid-template-columns:196px minmax(0,1fr);gap:14px}
   .ost-areas{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  .ost-tab{min-height:74px}
+  .ost-tab{min-height:62px}
   .ost-tab>.ico{width:26px;height:26px}
   .ost-tab b{font-size:12.5px}
 }
@@ -389,6 +468,10 @@
    three cards in a row (a 1333 px window: half of its 1199 px for the figure and the list, 56% of that for the list) */
 @container ost (min-width:1100px){
   .ost-body{grid-template-columns:clamp(520px,50%,712px) minmax(0,1fr);gap:18px}
+  .ost-body{row-gap:10px}
+  /* the answer line over the clothes only: the figure and its list keep the whole height of the window (5 rows at 1333 x 820) */
+  .ost-say{grid-column:2}
+  .ost-body>.ost-left-col{grid-row:1/3;--stick:var(--ost-stick);--ost-fit:calc(100vh - var(--ost-stick) - var(--ost-foot,120px))}
   .ost-left-col{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,56%,344px);gap:12px;align-items:start;overflow:visible}
   .ost-board{display:flex;flex-direction:column;max-height:var(--ost-fit)}   /* a note under the stage makes the stage lower, never the column longer */
   .ost-board>*{flex:none}
@@ -397,7 +480,7 @@
   .ost-left-col .ost-save{position:static;gap:7px;padding:11px 12px}   /* never over the list: in a window too low for both the column scrolls */
   .ost-side .ost-save :is(.oe-check,.ost-save-how,.ost-picks-warn,.wear-how){font-size:12px;line-height:1.35}   /* Save a little smaller: more rows for the list */
   .ost-side .ost-acts .btn{min-height:34px;padding:0 8px;font-size:12px;gap:5px}
-  .ost-stage-host{height:min(calc(var(--ost-fit,800px) - 38px),880px);flex:0 1 auto;min-height:320px}   /* under its 38 px switch line: as tall as the list beside it */
+  .ost-stage-host{height:min(var(--ost-fit,800px),880px);flex:0 1 auto;min-height:320px}   /* as tall as the list beside it (2026-12-16: the 3D switch is in the tools over it) */
   .ost-board:not(.d3){height:var(--ost-fit)}   /* without 3D: the piece board fills the column too, its places share what the card above leaves */
   .ost-stage{flex:1 1 auto;min-height:0;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:minmax(0,1fr);gap:12px;padding:16px}
   .ost-call{min-height:0}
@@ -406,9 +489,8 @@
   .ost-call:is(.has,.on) .ost-call-h b{color:var(--ink)}
   .ost-3d-line{font-size:13px}
 }
-@container ost (min-width:1320px){.ost-outfits{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @container ost (max-width:980px){.ost-body{grid-template-columns:292px minmax(0,1fr);gap:13px}}
-@container ost (max-width:860px){.ost-outfits{grid-template-columns:repeat(3,minmax(0,1fr))}.ost-end{grid-template-columns:minmax(0,1fr)}}
+@container ost (max-width:860px){.ost-say{--ost-say:76px;height:auto;min-height:64px}.ost-say-t{-webkit-line-clamp:3}}
 @container ost (max-width:740px){   /* one column: the figure and what is on side by side, then the clothes */
   .ost-body{grid-template-columns:minmax(0,1fr)}
   .ost-left-col{position:static;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;overflow:visible}
@@ -416,23 +498,45 @@
   .ost-left-col .ost-save{position:static}   /* the page scrolls here: Save would lie over the list */
   .ost-lookscroll{max-height:320px}
   .ost-stage-host{height:clamp(320px,calc(var(--ost-fit,700px) * .6),560px)}   /* nothing under it in its column: taller */
+  /* the answer line under the clothes, kept at the bottom of the window over the page's bar; nothing sticks under it */
+  .ost-body{--stick:var(--ost-stick)}
+  .ost-body>:is(.ost-left-col,.ost-pick){grid-row:auto}
+  .ost-say{grid-row:auto;top:auto;bottom:calc(var(--ost-foot,96px) - 18px);height:auto;min-height:56px;flex-wrap:wrap}
+  .ost-say-t{-webkit-line-clamp:4}
+  .ost-say-fix{max-width:none;flex:1 1 100%;order:3}
 }
 @container ost (max-width:600px){
-  .ost-outfits{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .ost-of{flex-direction:column;align-items:stretch;gap:7px;padding:7px}
-  .ost-of>.ost-mosaic{width:100%;height:74px}
+  .ost-outfits:not(.asking){display:flex;gap:8px;overflow:auto hidden;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:4px}   /* a phone: one row that scrolls */
+  .ost-outfits:not(.asking)>.ost-of{flex:0 0 150px;scroll-snap-align:start}
+  .ost-outfits.asking{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ost-left-col{grid-template-columns:minmax(0,1fr)}
   .ost .ost-code .btn{flex:1 1 auto}
-  .ost-code-b{flex:1 1 100%}
   .ost .ost-step{font-size:18px}
 }
 @container ost (max-width:420px){.ost-step .ost-howb span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}   /* a phone: the step's title keeps its line */
+/* 2026-12-16: full screen (the tools' "Full screen"): the studio over the whole window, the page held still behind it */
+.ost.big{position:fixed;inset:0;z-index:57;--stick:0px;--ost-foot:24px;box-sizing:border-box;gap:14px;margin:0;padding:12px 16px 24px;overflow:hidden auto;overscroll-behavior:contain;border-radius:0;
+  background:linear-gradient(170deg,rgba(var(--ost-c),.14),transparent 42%),#0d0720}
+html.ost-full,html.ost-full body{overflow:hidden}
+.ost-bigbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ost-bigwho{display:flex;gap:6px}
+/* the photo of the look, in a window of its own */
+.ost-photo{box-sizing:border-box;max-width:min(92vw,560px);padding:0;border:0;border-radius:18px;overflow:hidden;color:var(--ink);background:#120a26;box-shadow:0 30px 80px -20px #000}
+.ost-photo::backdrop{background:rgba(4,2,10,.8)}
+.ost-photo img{display:block;width:100%;height:auto;max-height:78vh;object-fit:contain;background:#0b0618}
+.ost-photo-b{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px}
+/* the clothes could not be read: what to do, in words */
+.ost-err{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px 12px;padding:14px;border-radius:14px}
+.ost-err>.ico{flex:none;width:20px;height:20px}
+.ost-err>span{flex:1 1 260px;line-height:1.45}
+.ost-err small{display:block;margin-top:4px;opacity:.7;font-size:12px;overflow-wrap:anywhere}
 @media (max-width:520px){
   .ost:not(.embed){padding:10px}
   .ost{gap:20px}
 }
 @media (prefers-reduced-motion:reduce){
-  .ost-thumb.ost-in,.ost-look-row.pop,.ost-sw.open,.ost-menu,.ost-res,.ost-wait .pic-hit{animation:none}
+  .ost-thumb.ost-in,.ost-look-row.pop,.ost-sw.open,.ost-menu,.ost-res,.ost-wait .pic-hit,.ost-say,.ost-tray{animation:none}
+  .ost-tool,.ost-back,.ost-fav,.ost-advb{transition:none}
   .ost-zone-card,.ost-call,.ost-tab,.ost-tab>.ico,.ost-of,.ost-whoc,.ost-tick,.ost-off,.ost-meter u,.ost :is(.ost-card,.ost-lookcard),.ost .pic-hit,.ost-swatch,.ost-x,.ost-3d-knob,.ost-3d-knob::after{transition:none}
   :is(.ost-zone-card,.ost-call,.ost-swatch,.ost-x,.ost-tab,.ost-of,.ost-whoc):is(:hover,:active),.ost-tab:hover>.ico,.ost .ost-card:hover .pic-hit{transform:none}
 }

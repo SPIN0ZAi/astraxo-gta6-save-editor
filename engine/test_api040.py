@@ -122,7 +122,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '1.2.5', 'VERSION is 1.2.5')
+        check(app.VERSION == '2.0.1', 'VERSION is 2.0.1')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -182,7 +182,7 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '1.2.5'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '2.0.1'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)
@@ -226,12 +226,12 @@ def main():
                   'sub', 'police',                 # 0.6.5: the Police sub-group (Police chip only; Fire & EMS has none) and a police configuration's facts
                   'fam', 'proof', 'pk', 'standout', 'air', 'search',   # 0.8.9: the model's family, the proof, whose picture, a one-off look
                   'game', 'ver'}                   # 0.8.5 (owner: "names make them exactly as in game!"): the game's name, the version in ()
-            check(len(v['items']) == 472 and sum('_so_' in x['id'] for x in v['items']) == 92 and sum('_u_' in x['id'] for x in v['items']) == 149 and all(set(x) == VK for x in v['items'])
+            check(len(v['items']) == 492 and sum('_so_' in x['id'] for x in v['items']) == 92 and sum('_u_' in x['id'] for x in v['items']) == 149 and all(set(x) == VK for x in v['items'])
                   and sum(1 for x in v['items'] if x['police']) == 18 and all((x['sub'] is not None) == (x['cls'] == 'police') for x in v['items'])
                   # 'own' (2026-12-03): the owned copies the Car Studio can change, only on an owned car, in their shape
                   and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'plateTrial', 'rim', 'paint', 'mods', 'w', 'armour', 'fd', 'spray'}   # 1.1.0: 'armour', Bulletproof; 1.2.0 the Car Editor: 'fd', what is not the factory's, 'spray'
                           and set(o['armour']) == {'glass', 'tyres', 'body', 'weak', 'level', 'ok'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
-                  'vehicles, released for users: 472 cars (0.8.9: 213 + 72 looks + 149 unique + 18 police and emergency configurations + 20 standouts (0.8.4); twins once, 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
+                  'vehicles, released for users: 492 cars (allcars: + 20; 0.8.9: 213 + 72 looks + 149 unique + 18 police and emergency configurations + 20 standouts (0.8.4); twins once, 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
                   'versions)', len(v['items']))
             gn = {x['id']: (x['game'], x['ver']) for x in v['items']}
             check(all(isinstance(x['game'], str) and x['game'] and x['game'] == x['game'].strip() for x in v['items'])
@@ -246,7 +246,7 @@ def main():
                   and (pv['tempesta_police']['trial'], pv['buffalo6_police']['trial'], pv['tempesta']['trial']) == ('police', 'police', 'shared')
                   and (pv['tempesta_police']['pic'], pv['buffalo6_police']['pic']) == ('tempesta_police', 'buffalo6_police')
                   and all(x['credit'] == 'via GTA Wiki' for x in pv.values())
-                  and pv['tempesta_police']['name'] == 'Pegassi Tempesta (police)' and pv['buffalo6_police']['name'] == "'19 Bravado Buffalo (police)",
+                  and pv['tempesta_police']['name'] == 'Tempesta (police)' and pv['buffalo6_police']['name'] == "'19 Buffalo (police)",
                   'vehicles: the 2 police versions and the tempesta are locked trials for users, with their model\'s picture and label', pv)
             check(all(x['locked'] == bool(x['trial']) for x in v['items']) and sum(1 for x in v['items'] if x['trial']) >= 80
                   and not next(x for x in v['items'] if x['id'] == 'akane')['locked'], 'trials locked for users, with their badge')
@@ -382,7 +382,7 @@ def main():
             check(any(x.startswith('TEST MODE') for x in lines) and any(x.startswith('Items: Lucia') for x in lines)
                   and not any('ABCD1234' in x.upper() or 'someone' in x for x in lines), 'Show details: TEST MODE and Items lines, no account id or name', lines)
             # The PS5 steps ask only for what the editor shows (review of 0.4.0-police): Test 1, '19 Buffalo (police) on this
-            # copy of SARC0005. View logs: the TEST MODE line naming it, Items Lucia 5786 -> 5787; History: 20 -> 21 rows;
+            # copy of SARC0005. View logs: the TEST MODE line naming it, Items Lucia 5786 -> 5788 (1.2.7: + the car's trunk row); History: 20 -> 21 rows;
             # no file size line (below FILE_WARN); no key to note, the engine finds the car in the save again.
             del app.JOB['log'][:]
             made.clear()
@@ -394,11 +394,12 @@ def main():
             keys = nv.added_keys(made[0][1]) if made else []
             check(len(made) == 1 and made[0][2] == [{'kind': 'phonecars', 'from': 20, 'to': 21}]
                   and 'TEST MODE (owner build, this PS5 user only): untested items may be written: vehicle buffalo6_police (police)' in lines
-                  and any(x.startswith('Items: Lucia 5786 -> 5787, Jason ') for x in lines)
+                  # 1.2.7 (f127-vehicles a7cc8f6): every phone-list car the editor adds gets its trunk row, one Item more: 5787 -> 5788
+                  and any(x.startswith('Items: Lucia 5786 -> 5788, Jason ') for x in lines)
                   and not any(x.startswith('note: the edited save is') for x in lines) and len(made[0][1]) < app.FILE_WARN
                   and len(keys) == 1 and [r['id'] for r in nv.vehicles(made[0][1])['rows'] if r['key'] == keys[0]] == ['buffalo6_police'],
                   'PS5 test 1 checks only what the editor shows: View logs "TEST MODE ... vehicle buffalo6_police (police)" and '
-                  '"Items: Lucia 5786 -> 5787", History rows 20 -> 21; no file size line; the key comes back from the save', lines)
+                  '"Items: Lucia 5786 -> 5788", History rows 20 -> 21; no file size line; the key comes back from the save', lines)
             app.set_test_mode(False)
             made.clear()
             try:

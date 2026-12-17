@@ -38,6 +38,13 @@ engine/neon/standouts.json:engine/neon
 engine/neon/car_parts.json:engine/neon
 engine/neon/car_editor.json:engine/neon
 engine/neon/car_looks.json:engine/neon
+engine/neon/wraps.json:engine/neon
+engine/neon/car_kept.json:engine/neon
+engine/neon/car_geometry.json:engine/neon
+engine/neon/car_own_more.json:engine/neon
+engine/neon/car_places.json:engine/neon
+engine/neon/car_names.json:engine/neon
+engine/neon/stance.json:engine/neon
 engine/neon/LICENSE-Apache-2.0.txt:engine/neon
 engine/neon/pictures/CREDITS.txt:engine/neon/pictures
 engine/neon/pictures/vehicles/*.webp:engine/neon/pictures/vehicles
@@ -55,6 +62,7 @@ engine/rims/clothes.json:engine/rims
 engine/rims/clothes_items.json:engine/rims
 engine/rims/clothes/*.webp:engine/rims/clothes
 engine/rims/outfits.json:engine/rims
+engine/rims/wear_proof.json:engine/rims
 engine/rims/outfits/*.webp:engine/rims/outfits
 engine/rims/tattoos.json:engine/rims
 engine/rims/tattoos/CREDITS.txt:engine/rims/tattoos

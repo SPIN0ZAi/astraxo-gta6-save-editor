@@ -192,6 +192,7 @@ html.embedded .content,html.in-frame .content,html.part-main .content{padding:14
 html.embedded .footer{padding-top:10px;font-size:11px;opacity:.8}   /* inside Astra XO: only the Save Garage line (its terms want it visible) */
 html.embedded .footer .foot-main{display:none}       /* inside Astra XO only, as before; any other frame keeps the disclaimer */
 .footer .foot-sg{margin-top:4px}
+.footer .foot-us{margin:0 0 2px;font-weight:700;color:#D9CCF5;user-select:text}   /* our own name and Discord (2026-12-16), on every page and inside Astra XO too */
 
 /* ============================== 5. rail ============================== */
 /* brand (standalone only) */
@@ -1668,11 +1669,20 @@ html:has(#power-dialog){overflow:hidden;scrollbar-gutter:auto}   /* a modal: the
   .swap-folder-row .text-input{flex-basis:100%}
   .swap-body>p.car-note,.swap-body>.swap-tools{grid-column:1 / -1;grid-row:auto}
   .swap-body>.swap-tools{margin-top:10px;justify-content:flex-start}
-  .action-bar>.review{flex:1 1 100%}                                 /* the drawer toggle on its own row, the buttons below */
-  .review>summary::after{margin-left:auto}
-  .bar-actions{flex:1 1 100%}
-  .bar-actions .btn{flex:1 1 auto}
-  .bar-actions .btn.primary{min-width:0}
+  /* 2026-12-16 (part G, live audit B11: the bar took 26-34 % of a phone's height): two rows. The drawer toggle and Undo all
+     side by side, their words on up to two short lines; Prepare under them, full width. The warning lines are smaller. */
+  .action-bar{gap:6px;margin-top:16px;padding:6px}
+  .action-bar>.review{flex:1 1 0;min-width:0}
+  .review>summary{min-height:38px;padding:3px 10px;font-size:12.5px;line-height:1.1;letter-spacing:.03em}
+  .review>summary>span{min-width:0;overflow-wrap:anywhere}
+  .review>summary::after{flex:none;margin-left:auto}
+  .bar-actions{display:contents}                                     /* its buttons join the bar's own rows */
+  .bar-actions .btn{flex:0 1 auto;min-height:38px;max-width:46%;padding:3px 10px;font-size:12.5px;line-height:1.1;letter-spacing:.03em}
+  .bar-actions .btn.primary{flex:1 1 100%;max-width:none;min-width:0;min-height:40px}
+  .bar-why,.action-bar>.picks-warn-line,.action-bar>.inline-error{padding:2px 4px 0;font-size:13px;line-height:1.25}
+  .bar-why{flex-wrap:nowrap}                                         /* the why beside its button: one block, not three rows */
+  .bar-why>span{flex:1 1 auto;min-width:0}
+  .action-bar>.inline-error:empty{padding:0}                          /* the empty alert line stays (screen readers), with no height */
   .health-item{grid-template-columns:36px minmax(0,1fr)}
   .health-item>.btn{grid-column:2;justify-self:start}
   .progress-wrap.live{flex-direction:column;align-items:stretch}
@@ -2300,6 +2310,14 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-back.now{background:var(--field);border-color:rgba(77,240,174,.45)}
 .ch-held{margin:0 0 12px;padding:9px 13px;border-radius:12px;color:#FFE6B0;background:var(--warn-soft);border:1px solid rgba(255,200,87,.34);line-height:1.45}
 .ch-none{margin:0}
+/* 2026-12-16 a look that the game took off, a body of its own, the steps in the game */
+.ch-held p{margin:0}.ch-held p+p,.ch-held .ch-try+p{margin-top:4px}
+.ch-fell{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}.ch-fell p{flex:1 1 220px}
+.ch-fell .ch-refit{display:inline-flex;align-items:center;gap:8px;width:auto;margin:0;color:var(--ink);border-color:var(--amber)}.ch-refit .ico{width:15px;height:15px;stroke-width:3.2}
+.ch-fell .ch-refit.on{border-color:transparent;box-shadow:0 0 0 2px var(--amber)}
+.ch-steps{margin:0 0 12px;padding:10px 14px 12px;border-radius:12px;background:var(--field);border:1px solid var(--line-2)}
+.ch-steps .ch-bsub{margin:0 0 4px}
+.ch-steps ol{margin:0;padding-inline-start:20px;font-size:13px;line-height:1.5;color:var(--ink-2)}
 .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px}
 .ch-card{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;padding:8px 8px 11px;border-radius:18px;cursor:pointer;background:rgba(13,8,32,.66);border:1px solid var(--line-2);transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
 .ch-card:hover:not(:disabled){transform:translateY(-3px);border-color:var(--pc);box-shadow:0 14px 28px -14px var(--pc)}
@@ -2338,6 +2356,31 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-kinds button[aria-pressed="true"]{color:#fff;border-color:transparent;background:var(--g-sunset)}
 .ch-q:focus-visible,.ch-kinds button:focus-visible,.ch-more:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .ch-more{display:block;width:100%;min-height:44px;margin-top:12px;padding:10px 14px}
+/* 1.2.6 Body sliders (Trial, ui/characters.js) */
+.ch-body{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
+.ch-body h4{margin:0 0 6px;font:italic 800 17px/1.2 var(--font-display,inherit)}
+.ch-body>p{margin:0 0 8px}
+.ch-bsub{margin:12px 0 4px;font-weight:700;font-size:14px}
+.ch-bpresets,.ch-bgroups{margin:6px 0 10px}
+.ch-sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 14px}
+.ch-sl{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 10px;padding:9px 12px;border-radius:12px;background:var(--tile-2);border:1px solid var(--line-2)}
+.ch-sl.moved{border-color:var(--pc)}
+.ch-sl label{font-weight:700;font-size:13.5px}
+.ch-sl input[type=range]{grid-column:1/-1;width:100%;margin:2px 0;accent-color:var(--pc)}
+.ch-sl input[type=range]:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-sl output{grid-row:1;grid-column:2;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.ch-sl-undo{all:unset;grid-row:1;grid-column:3;cursor:pointer;font-weight:700;font-size:12.5px;color:var(--cyan)}
+.ch-sl-undo:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-sl-help{grid-column:1/-1;font-size:12px;line-height:1.4}
+.ch-sl-look{color:#FFE6B0}
+.ch-bcompare ul{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+.ch-bactions{display:flex;flex-wrap:wrap;gap:8px}
+.ch-bactions .ch-more{width:auto;flex:1 1 160px}
+.ch-bcode{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ch-bcode label{font-weight:700;font-size:13.5px}
+.ch-bcode .ch-more{width:auto;margin-top:0}
+.ch-bcode p{flex-basis:100%;margin:0}
+.ch-credit{margin:12px 0 0;font-size:12px;color:var(--muted)}
 @media (max-width:560px){.ch-part{padding:12px}.ch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ch-switch{width:100%}}
 @media (prefers-reduced-motion:reduce){.ch-card,.ch-switch input,.ch-switch input::before{transition:none}.ch-card:hover:not(:disabled){transform:none}}
 @media (forced-colors:active){.ch-card.on,.ch-back.on{outline:2px solid Highlight}.ch-card.now{outline:1px dashed Highlight}.ch-kinds button[aria-pressed="true"]{outline:2px solid Highlight}.ch-switch input{appearance:auto;-webkit-appearance:auto}.ch-switch input::before{display:none}}
@@ -3832,3 +3875,89 @@ html.phone .swx-cur-text span{max-width:180px}
 .restore-banner{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:11px 14px;border-radius:var(--r-lg);background:rgba(77,240,174,.08);border:1px solid rgba(77,240,174,.35);font-size:14px;line-height:1.45;color:var(--ink)}
 .restore-banner>span{flex:1;min-width:0}
 .restore-banner>svg{flex:none;width:18px;height:18px;color:#6ff0be}
+
+.pt-panel{padding:20px;max-width:760px;margin:auto}
+.pt-panel p{line-height:1.55}
+.pt-line{display:grid;grid-template-columns:1fr repeat(2,minmax(75px,1fr));align-items:center;gap:12px;margin:14px 0}
+.pt-line label{display:grid;gap:5px;font-size:13px}
+.pt-line input{width:100%;box-sizing:border-box;min-width:0;padding:10px;border-radius:9px;border:1px solid #7775a0;color:inherit;background:#11162a;font:inherit;font-size:17px;font-variant-numeric:tabular-nums}
+.pt-panel hr{margin:20px 0;border:0;border-top:1px solid #8884}
+.pt-actions{display:flex;gap:12px;flex-wrap:wrap}
+
+/* ---- 2.0.0 The menu (the owner, 2026-12-17: "smaller, more organized, more professional, very easy to navigate", "you click it
+   and then it will release another like tabs"): six main tabs (.mn-tab: a photo, the name, how many picks), and under them the open
+   one's row of sub tabs (.mn-sub: .mn-stab, the categories' own buttons). The rail (cats.css) shows the same, slim, once the menu
+   has scrolled away. --c1 / --c2: a main tab's two colours, for its tab, its row and its rail buttons. Markup: app.js menuHtml */
+.mn-tab.mn-player,.mn-sub.mn-player,.rail-btn.mn-player{--c1:#2EE59D;--c2:#0FB8A0}
+.mn-tab.mn-looks,.mn-sub.mn-looks,.rail-btn.mn-looks{--c1:#FF4FC3;--c2:#8B5CFF}
+.mn-tab.mn-wardrobe,.mn-sub.mn-wardrobe,.rail-btn.mn-wardrobe{--c1:#B66BFF;--c2:#7A5CFF}
+.mn-tab.mn-garage,.mn-sub.mn-garage,.rail-btn.mn-garage{--c1:#FF8A1F;--c2:#FFC23D}
+.mn-tab.mn-weapons,.mn-sub.mn-weapons,.rail-btn.mn-weapons{--c1:#FF3D5A;--c2:#C4246B}
+.mn-tab.mn-progress,.mn-sub.mn-progress,.rail-btn.mn-progress{--c1:#FFD447;--c2:#FF9F1C}
+.mn-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.mn-tab{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:60px;padding:8px 10px 8px 8px;border-radius:16px;cursor:pointer;-webkit-user-select:none;user-select:none;
+  background:linear-gradient(180deg,#1f1340,#140b2c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 28%,rgba(255,255,255,.08)),0 10px 20px -16px #000;transition:background-color .16s,box-shadow .16s,transform .3s cubic-bezier(.2,1.6,.4,1)}
+.mn-pic{position:relative;flex:none;width:44px;height:44px;overflow:hidden;border-radius:12px;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 0 0 1px color-mix(in srgb,var(--c1) 55%,transparent)}
+.mn-name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--ink-2);font:700 16px/1.1 var(--font-display);font-stretch:condensed;letter-spacing:.04em;text-transform:uppercase}
+.mn-n{flex:none;display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--good);color:#05221e;font:800 12px/1 var(--font-display);box-sizing:border-box}
+.mn-tab:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 60%,transparent),0 14px 26px -16px var(--c1)}
+.mn-tab:hover .mn-name{color:#fff}
+.mn-tab:active{transform:scale(.97);transition-duration:.07s}
+.mn-tab:focus-visible,.mn-stab:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.mn-tab.on{background:linear-gradient(135deg,color-mix(in srgb,var(--c1) 34%,#1f123e),color-mix(in srgb,var(--c2) 20%,#160c30));box-shadow:inset 0 0 0 2px var(--c1),0 12px 30px -12px var(--c1)}
+.mn-tab.on .mn-name{color:#fff;text-shadow:0 0 14px color-mix(in srgb,var(--c1) 70%,transparent)}
+.mn-tab.on::after{content:"";position:absolute;left:50%;bottom:-8px;width:14px;height:14px;border-radius:3px;background:var(--c1);box-shadow:0 0 12px var(--c1);transform:translateX(-50%) rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}   /* points at its row */
+.mn-sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding:6px;border-radius:16px;background:linear-gradient(180deg,rgba(6,3,18,.72),rgba(15,8,36,.62));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 38%,rgba(255,255,255,.08)),inset 0 3px 10px rgba(0,0,0,.45);animation:mnIn .22s ease}
+@keyframes mnIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.mn-stab{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;white-space:nowrap;
+  color:var(--ink-2);font:700 14px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;transition:background-color .16s,color .16s,transform .3s cubic-bezier(.2,1.6,.4,1)}
+.mn-stab>.ico{width:18px;height:18px;color:var(--c1)}
+.mn-stab:hover{color:#fff;background:rgba(255,255,255,.07)}
+.mn-stab:active{transform:scale(.95);transition-duration:.07s}
+.mn-stab:disabled{opacity:.45;cursor:default}
+.mn-stab.on{background:var(--pearl);color:var(--dark);box-shadow:0 8px 22px -12px var(--c1),inset 0 0 0 1px rgba(255,255,255,.6)}
+.mn-stab.on>.ico{color:color-mix(in srgb,var(--c1) 50%,#1b0714)}
+.mn-stab .mn-trial{margin:0;padding:2px 5px;font-size:8.5px;vertical-align:0}
+.mn-stab .mn-n{min-width:20px;height:20px;font-size:11px}
+.mn-stab .mn-info{padding:3px 6px;border-radius:7px;background:rgba(255,255,255,.07);color:var(--faint);font:700 12px/1 var(--font-display);letter-spacing:.02em}
+.mn-stab.on .mn-info{background:rgba(27,7,20,.08);color:var(--pearl-sub)}
+.mn-stab .ts-badge{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#ffc86b;color:#1a0f00;font:800 11px/1 var(--font-display);box-sizing:border-box}
+.cats.mn-above{margin:0 0 16px;padding:12px}                                                     /* above Mission replay (the Testing page) */
+/* the rail: the main tabs (only the open one says its name), a line, then the open one's sub tabs */
+.rail-main:not(.on){flex:0 0 auto;padding:0 5px}
+.rail-main:not(.on) .rail-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rail-sep{flex:none;align-self:center;width:1px;height:28px;margin:0 4px;background:var(--line-3)}
+.rail-sub{padding:0 12px}
+.rail-sub>.ico{width:18px;height:18px;color:var(--c1)}
+.rail-sub.on>.ico{color:#fff}
+/* a narrower page: the main tabs in even rows (their pointer would point at the next row), the photo smaller */
+@container content (max-width:760px){
+  .mn-main{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .mn-tab{min-height:54px;gap:8px;padding:6px 8px 6px 6px}
+  .mn-tab.on::after{display:none}
+  .mn-pic{width:38px;height:38px;border-radius:10px}
+  .mn-name{font-size:15px}
+  .mn-stab{min-height:40px;padding:0 11px}
+}
+@container content (max-width:420px){                                                          /* a phone: two even columns, a long name on two lines */
+  .mn-main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mn-sub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .mn-stab{justify-content:center;gap:6px;min-height:46px;padding:5px 8px;white-space:normal;text-align:center;line-height:1.1;font-size:13px}
+  .mn-stab>.ico{width:16px;height:16px}
+  .mn-stab .mn-trial{position:absolute;top:-6px;right:-2px;transform:scale(.86);transform-origin:100% 0}   /* on its corner: the name keeps the room */
+}
+@media (prefers-reduced-motion:reduce){.mn-tab,.mn-stab{transition:none}.mn-tab:hover,.mn-tab:active,.mn-stab:active{transform:none}.mn-sub{animation:none}}
+@media (forced-colors:active){.mn-tab,.mn-stab{border:1px solid ButtonText}.mn-tab.on,.mn-stab.on{outline:3px solid Highlight}}
+
+/* ---- 2.0.0 The left menu's groups (Community, Fix and restore, More): every page one row of the same size. Save Doctor,
+   Community saves and Share with Friends keep their own small moving logos and their counts (app.js sideNav) */
+.nav-item .nav-logo{display:grid;place-items:center;flex:none;width:26px;height:26px;margin-left:-3px;padding:3px;border-radius:8px;box-sizing:border-box}
+.nav-logo.sd-logo{background:radial-gradient(circle at 30% 25%,rgba(77,240,174,.45),rgba(43,228,240,.10));box-shadow:0 0 0 1px rgba(138,244,251,.35) inset}
+.nav-logo.cm-logo{background:radial-gradient(circle at 30% 25%,rgba(255,122,61,.5),rgba(255,46,136,.12));box-shadow:0 0 0 1px rgba(255,215,168,.35) inset}
+.nav-logo.fr-logo{background:radial-gradient(circle at 30% 25%,rgba(46,230,214,.45),rgba(79,140,255,.14));box-shadow:0 0 0 1px rgba(167,243,236,.35) inset}
+.nav-item.active .nav-logo{box-shadow:0 0 0 1px rgba(27,7,20,.25) inset;background-color:#1b0f2e}
+.nav-item .nav-text{flex:1;min-width:0}
+.nav-item>:is(.sd-badge,.cm-badge,.fr-badge){margin-left:auto;min-width:20px;height:20px;padding:0 5px;font-size:11px}
+.nav-item .nav-trial{margin-left:auto;padding:2px 5px;font-size:8.5px;vertical-align:0}                          /* Share codes is a Trial */
+.side-group+.side-group{margin-top:4px}

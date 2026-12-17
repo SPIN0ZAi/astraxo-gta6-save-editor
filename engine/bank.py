@@ -244,6 +244,13 @@ def _bank(s, nth, target, log):
     log.append({'what': 'inventory', 'kind': 'bank', 'from': old, 'to': target, 'spend': good})
     if gone and not plan:
         log.append({'what': 'bank_repair', 'boxes': len(gone)})
+    _figures(s, nth, old, spent, good, target, log)
+
+
+def _figures(s, nth, old, spent, good, target, log):
+    """The bank's figures after its rows changed from `old` shown (`spent` of it could be spent) to `target` shown
+    (`good` of it can be spent): the money stats and the newest checking ledger entry (1.2.7: its own function, so the
+    cleanup of unused bank rows, world_127.bankrows_apply, keeps them in step the same way)."""
     # the game's own figures: 262 is what can be spent with the pending money, 274 that and the cash. A figure that was
     # not in step before stays as the game left it (Save Garage's rule)
     pend, basis = s.info['pending_qty'].get(nth, 0), None

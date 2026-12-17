@@ -1,0 +1,5 @@
+Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in
+NOTICE-SaveGarage. Commit: bdf5ee11 Version 1.63.1
+Copied by tools/vendor_savegarage.py --beside: npcpiecedata.py, npcpieces.py.
+Their imports of each other were made relative, those of other Save Garage modules point to engine/sgx; nothing
+else changed. A data file of his (.json) is a module here, with the same values.

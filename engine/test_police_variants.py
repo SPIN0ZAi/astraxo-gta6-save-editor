@@ -147,8 +147,8 @@ for i, m in PV.items():
 check(ok, 'each: its model, normal spec and item, the parts as given, police look, no preset, own serial, Police / Emergency, trial police, a credited picture')
 check(PV['coquette4_pv1']['name'] == 'Enforcer Coquette' and cat['offer']['tempesta_u_valiant_tempesta']['name'] == 'Valiant Tempesta'     # 0.8.9: one
       # car, findable by both names
-      and 'config3' in nv.search_words(cat['offer']['tempesta_u_valiant_tempesta']) and PV['stanierg2_pv6']['name'] == 'Vapid Stanier G2 (police, config 6)'
-      and PV['buffalo6_pv7']['name'] == "'19 Bravado Buffalo (police slicktop, config 7)" and PV['ambulance_pv4']['name'] == 'Declasse Ambulance (EMS, config 4)',
+      and 'config3' in nv.search_words(cat['offer']['tempesta_u_valiant_tempesta']) and PV['stanierg2_pv6']['name'] == 'Stanier G2 (police, config 6)'
+      and PV['buffalo6_pv7']['name'] == "'19 Buffalo (police slicktop, config 7)" and PV['ambulance_pv4']['name'] == 'Ambulance (EMS, config 4)',
       'names: standouts by game name, the others by model, kind and configuration')
 check(not cat['by_id']['coquette4'].get('build') and 'coquette4' not in cat['offer'] and {'coquette4_pv1', 'coquette4_pv12'} <= set(PV),
       'the Coquette D10 (no plain build here) comes in by its two police configurations')
@@ -202,7 +202,10 @@ for path in SAVES:
         blob = recs.get(a['key'])
         t, reg = table(ns[money._sec(ne, nv.SEC_INV)])
         r = len(old_t['item'])
-        rows = 1 + (26 if v['model_id'] == 'tempesta' else 0)
+        # 1.2.7 (Save Garage POLICE TRUNKS 1.59.1): a police configuration gets its model's trunk row, as the plain car
+        from sgx import garage as SG
+        trunk = 1 if (SG.MODELS.get(v['model']) or {}).get('trunk') in (2, 4, 6, 10) else 0
+        rows = 1 + (26 if v['model_id'] == 'tempesta' else trunk)
         serials = [x & 0xffffffff for x in t['serial']]
         check(blob is not None and struct.unpack_from('<II', blob, 16) == (v['spec'], v['model']) and section1(blob) == [p for p in v['parts'] + ([nv.RIM_ADD[v['model_id']]] if v['model_id'] in nv.RIM_ADD else []) if p not in PLATE_WORDS]
               and not set(section1(blob)) & (TRACK | PLATE_WORDS),

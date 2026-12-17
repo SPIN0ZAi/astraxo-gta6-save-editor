@@ -320,15 +320,17 @@ cars = {'as it is': bike, 'a tracker word': dict(bike, words=bike['words'] + ['%
         'hardly a car': dict(bike, words=bike['words'][:3] + ['0f0f0f0%d' % i for i in range(9)]),
         'mostly made-up words': dict(bike, words=bike['words'][:40] + ['0f0f%04x' % i for i in range(90)]),
         'only a plate word': dict(bike, words=['%08x' % sorted(nv.PLATE_TEXT_WORDS)[0]]), 'rows of a property': dict(bike, rows=[['00000001', '00000002', False, 1]]),
-        'an edition car': dict(bike, model='%08x' % next(m for m in sorted(g.EDITIONS) if m in off)),
+        # 1.2.7 (Save Garage a3a4db66, #425): not the Elegy, whose model the story's '90 Elegy shares (refused only with the GTA+ kit)
+        'an edition car': dict(bike, model='%08x' % next(m for m in sorted(g.EDITIONS) if m in off and m != g.J('elegy') & 0xffffffff)),
         'a model held back': dict(bike, model='%08x' % next((m for m in sorted(g.HELD_BACK) if m in off), int(bike['model'], 16)))}
 res = {k: (S.read(vc.encode(c)), S.read(vc.encode2(c))) for k, c in cars.items()}
 whys = {k: b['pickWhy'] for k, (a, b) in res.items()}
+# 1.2.7: a part of another car is a merged car in every build (sharecodes.MERGED_USERS): pick and no reason, long and short alike
 check(all(a == b for a, b in res.values()) and all((b['pick'] is None) == (b['pickWhy'] is not None) for _, b in res.values())
       and {k: whys[k] for k in ('as it is', 'a tracker word', 'the non-spawnable marker', 'a part of another car', 'hardly a car', 'only a plate word', 'an edition car')}
-      == {'as it is': None, 'a tracker word': 'share_tracker', 'the non-spawnable marker': 'share_tracker', 'a part of another car': 'share_wrong_part',
+      == {'as it is': None, 'a tracker word': 'share_tracker', 'the non-spawnable marker': 'share_tracker', 'a part of another car': None,
           'hardly a car': 'share_not_this_car', 'only a plate word': 'look_refused', 'an edition car': 'share_edition_car'},
-      'C. a forged car as a short code gets exactly the answer of its long code, and no pick (%d cars)' % len(cars), whys)
+      'C. a forged car as a short code gets exactly the answer of its long code, and no pick but the merged car (%d cars)' % len(cars), whys)
 # MERGED CARS (sharecodes.merged_on, 2026-12-12): in the owner build a car of its model with one body part of another car
 # keeps its pick, as a short code too; one more than MERGED_MAX such parts does not. This tree (a users' build): as above
 _bm = int(bike['model'], 16)
@@ -341,12 +343,12 @@ try:
           (('one', cars['a part of another car']), ('many', dict(bike, words=bike['words'] + ['%08x' % w for w in many])))}
 finally:
     build_kind.OWNER_BUILD = _ob
-check(all(a == b for a, b in mo.values()) and len(many) == S.MERGED_MAX + 1 and not S.merged_on()
+check(all(a == b for a, b in mo.values()) and len(many) == S.MERGED_MAX + 1 and S.merged_on()
       and mo['one'][1]['pick'] and (mo['one'][1]['pickWhy'], mo['one'][1]['partsCheck']['merged']) == (None, 1)
       and (mo['many'][1]['pick'], mo['many'][1]['pickWhy'], mo['many'][1]['partsCheck']['merged']) == (None, 'share_wrong_part', 0)
-      and res['a part of another car'][1]['partsCheck']['merged'] == 0,
-      'C. MERGED CARS in the owner build, as a short code too: one body part of another car keeps the pick, %d do not; here '
-      '(a users\' build) it stays share_wrong_part' % len(many), {k: (b['pickWhy'], b['partsCheck']['merged']) for k, (a, b) in mo.items()})
+      and res['a part of another car'][1]['partsCheck']['merged'] == 1 and res['a part of another car'][1]['pick'] == mo['one'][1]['pick'],
+      'C. MERGED CARS in the owner build, as a short code too: one body part of another car keeps the pick, %d do not; since '
+      '1.2.7 a users\' build answers the same (MERGED_USERS)' % len(many), {k: (b['pickWhy'], b['partsCheck']['merged']) for k, (a, b) in mo.items()})
 
 # ---------------------------------------------------------------------------------------------------------------- D
 print('D. every build and outfit Save Garage has here', flush=True)
@@ -444,7 +446,7 @@ for si, (f, b) in enumerate(SAVES):
         words = [w for w in g.record_words(rec['blob']) if w not in g.TRACKER_WORDS and w != vc.MARKER
                  and not (r['car']['plate'] not in vc.PLACEHOLDERS and w in nv.PLATE_TEXT_WORDS)]
         sh = S.short_car(r['car'])                         # 'short' offers it only where it saves characters
-        if vc.decode(r['code']) != r['car'] or not sh or vc.decode2(sh) != r['car'] or S.read(sh) != S.read(r['code']) \
+        if vc.decode_any(r['code']) != r['car'] or not sh or vc.decode2(sh) != r['car'] or S.read(sh) != S.read(r['code']) \
                 or [int(w, 16) for w in r['car']['words']] != words or r['car']['model'] != '%08x' % rec['model'] \
                 or r['short'] != (sh if len(sh) < len(r['code']) else None):
             bad.append((si, c['k'], 'not the same car'))

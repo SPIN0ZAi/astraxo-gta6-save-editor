@@ -39,6 +39,11 @@ LOOKS = [
     ('snorkel2', 'road', '52db01e0', ['470c3a12']), ('snorkel3', 'road', '17b17bf8', ['355b16b0']), ('stacks', 'road', '49863e9c', ['ffd97801']),
     ('stacks2', 'road', 'f8c2e0e7', ['e821d57a']), ('stack1', 'road', 'cf37bcc3', ['b6bcb656'])]
 
+# 1.2.7: words no game-written save holds, which Save Garage's own lists take out (Save Garage 1.61.0 by NotHGM, a947c137
+# REAR TINT NONE: light_tint_rear_none ef849027, 0 of 585 car records; "a car with no rear tint has no rear tint word").
+# Its 1.61.0 studio-cars.json still lists it for the PMP 700; never offered here (neon_vehicles.NOT_IN_GAME_WORDS guards it too)
+DROP = {'ef849027'}
+
 
 def joaat(t):
     h = 0
@@ -77,6 +82,9 @@ def main(sg, manifest):
             if not ws:
                 continue
             s = rename[s]
+            ws = [w for w in ws if w not in DROP]
+            if not ws:
+                continue
             for w in ws:
                 assert HEX.fullmatch(w) and home.setdefault(w, s) == s, w        # one part, one place, on every car
             row[s] = ''.join(dict.fromkeys(ws))

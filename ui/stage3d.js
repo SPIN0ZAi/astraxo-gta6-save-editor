@@ -21,8 +21,13 @@
 //                                    hair, normal clothes) or 'hd' (all sharper, about 3x). credit: a source line on the
 //                                    stage (default off: sources are in About & credits). pose 'relaxed' (default) | 'rest'
 //     .setPose(name)                 'relaxed' (arms down, by code) or 'rest' (the files' own pose, arms out)
-//     .setLook(who, pieces)          who 'lucia' | 'jason'; pieces [{item, code, slot}] (item: number or 8 hex digits).
-//                                    Resolves {ok, who, shown, missing, similar, seconds, bytes} (latest call wins)
+//     .setLook(who, pieces)          who 'lucia' | 'jason'; pieces [{item, code, slot}] (item: number or 8 hex digits), up to
+//                                    60 (MAX_PIECES). Resolves {ok, who, shown, missing, similar, failed, drawn, bare, seconds,
+//                                    bytes} (latest call wins); failed: the items whose file did not load this time; drawn: the
+//                                    worn pieces on show; bare: {chest, hips} where the grey stand-in is worn (never a bare body;
+//                                    Jason's chest is never "bare", accessory pieces whose masks hide the skin count as cover)
+//     .photo({w, h, caption})        a PNG Blob of what is shown (w x h, default the stage's size), caption small at the bottom
+//                                    (while a new body loads it waits; failure code 'busy' when it is still loading after 30 s)
 //     .view(name)                    'full', 'face', 'top', 'legs', 'feet', 'hands' or 'back' (a smooth camera move)
 //     .big(on)                       the stage over the whole window (a modal <dialog>) or back in its place; its own
 //                                    button does the same, and Esc or the button's X takes it back (2026-12-12)
@@ -39,8 +44,12 @@
 //                                    later (ui/outfit-studio.js); words(lang): this file's texts (ui/stage3d.locales.js)
 //   thumb(who, piece, size=256)      a picture of one piece alone (see-through webp, blob: URL kept in memory); only
 //                                    while the switch is on; drawn one at a time off screen, after an idle moment
+//   hasModel(who, piece)             true / false: the loaded index has a model for it; null: the index is not here yet
+//   (2026-12-16, Outfit Studio 2) how the clothes sit on the body is in ui/stage3d-fit.js (window.Stage3DFit, loaded after this
+//   file): hair under hats, clothes over clothes, shoes never taken away, the heels stand, the grey stand-in. Without it the stage
+//   draws as before. mount/create opts.notes false: the stage writes no note of its own about pieces without a model.
 //   Events on el (CustomEvent, detail): 'stage3d-loading' {who, done, total}; 'stage3d-ready' {who, shown, missing,
-//   similar, seconds, bytes}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
+//   similar, failed, drawn, bare, seconds, bytes}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
 //   model; 'stage3d-failed' {reason: 'off' | 'webgl' | 'module' | 'offline' | 'blocked' | 'bad'}. After 'failed' the
 //   stage hides itself (el gets class s3d-is-failed): the page shows its flat stage. Never an empty or broken view.
 (function () {
@@ -51,6 +60,16 @@
   const KEY = 'astra.stage3d.on';
   const WHO = ['lucia', 'jason'];
   const BYTES_KEEP = 96 << 20;
+  const MAX_PIECES = 60;                        // the studio's own limit (outfit-studio.js MAX_LOOK); game sets hold up to 60
+  const FIT = () => window.Stage3DFit || null;  // ui/stage3d-fit.js, when the page loaded it
+  const HATS = new Set(['hat', 'mask']);        // the index's slots whose pieces hide the hair under them
+  const HOODS = new Set(['top', 'outer', 'full']);   // and the ones that may have a hood up (only what is above the head counts)
+  // the depth of clothes over clothes (metres): each layer under another INSET deeper, at most MOST; jackets (Save Garage part
+  // 'outer') OUTER nearer, as since 2026-12-11. Tuned on the fit test's probe outfits (2026-12-16, part E report: Save Garage's
+  // 0.6 cm a layer left a hoodie through a jacket on 9-20 % of the jacket, 2 cm on 1.4 %)
+  // heels: Lucia's heels stand (stage3d-fit.js heels) is OFF: tried 2026-12-16 with the clip's leg bones only, the high-heel
+  // sandal 7010c858 and the foot came apart (part E report); kept for a later try with the whole stance
+  const DEPTH = {inset: 0.02, most: 0.04, outer: 0.035, heels: false};
   // the relaxed stand: the upper arm's direction (x outwards, y down, z forwards), the elbow's bend (inwards,
   // forwards), how far the shoulder drops and the share of the arm's turn the shoulder helpers take (share: the upper
   // arm's side, inner: the neck's side; with more there a T-shirt's collar stood up in two spikes, 2026-12-11 review); worked out on the
@@ -683,13 +702,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     set.add(mirror, floor);
     for (const g of [BOX, FLAT, HOOK, ROD, BALL, DISC, BOW, SNEAKER, PUMP, ...HUNG]) g.dispose();
 
-    const sky = new THREE.HemisphereLight(0xb79cff, 0x4a2035, 0.5), lamps = {};
+    // 2026-12-16: a little more neutral (was 0xb79cff over 0x4a2035): the room's colours stay, its light is less violet
+    const sky = new THREE.HemisphereLight(0xc4b6ec, 0x47303a, 0.5), lamps = {};
     set.add(sky);
-    for (const [n, c, x, y, z, reach] of [['arch', 0xff5a86, 0, 1.5, Z + 0.45, 4], ['left', 0xffb488, -1.55, 1.75, Z + 1.15, 4], ['right', 0xffb488, 1.55, 1.75, Z + 1.15, 4], ['top', 0xd9b8ff, 0, 2.7, 0.5, 7], ['front', 0xf0c8ff, 0, 1.7, 2.8, 8]]) {
+    for (const [n, c, x, y, z, reach] of [['arch', 0xff5a86, 0, 1.5, Z + 0.45, 4], ['left', 0xffb488, -1.55, 1.75, Z + 1.15, 4], ['right', 0xffb488, 1.55, 1.75, Z + 1.15, 4], ['top', 0xdcc8f4, 0, 2.7, 0.5, 7], ['front', 0xf2dcf6, 0, 1.7, 2.8, 8]]) {
       const p = lamps[n] = new THREE.PointLight(c, 1, reach, 1.8); p.position.set(x, y, z); set.add(p);
     }
     // the same three lights as on the body: studio, soft, neon
-    const MODES = {studio: {sky: 0.8, arch: 0.8, left: 2.6, right: 2.6, top: 7, front: 4, neon: 0.5, halo: 0.34, strip: 0.6, wash: 0.85, panel: 1, ring: 0.4, warm: 0xffb488, up: 0xe6ccff},
+    const MODES = {studio: {sky: 0.8, arch: 0.8, left: 2.6, right: 2.6, top: 7, front: 4, neon: 0.5, halo: 0.34, strip: 0.6, wash: 0.85, panel: 1, ring: 0.4, warm: 0xffbe98, up: 0xe8dcf4},
       soft: {sky: 1.5, arch: 0.5, left: 3.2, right: 3.2, top: 10, front: 6, neon: 0.34, halo: 0.16, strip: 0.6, wash: 1.05, panel: 1.35, ring: 0.22, warm: 0xffc8a2, up: 0xffe2cc},
       neon: {sky: 0.5, arch: 3, left: 2.6, right: 2.6, top: 4, front: 2, neon: 1, halo: 0.95, strip: 0.6, wash: 0.6, panel: 0.75, ring: 1.1, warm: 0xff5f9c, up: 0xa874ff}};
     let ver = 0;
@@ -920,9 +940,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const cubicOut = k => 1 - Math.pow(1 - k, 3);
 
   class Stage {
-    constructor(el, {lang, tier, credit = false, pose = 'relaxed'} = {}) {
+    constructor(el, {lang, tier, credit = false, pose = 'relaxed', notes = true} = {}) {
       style();
       this.el = el;
+      this.notes = notes !== false;             // false: the page names pieces without a model itself (Outfit Studio 2)
       this.W = words(lang);
       this.tier = tier === 'hd' || tier === 'face' ? tier : 'web';
       this.pose = POSES[pose] ? pose : 'rest';
@@ -1151,6 +1172,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         this.v = new V.Viewer(this.$('.s3d-canvas'), {view: [0.32, 0.06, 1], quality: lowEnd() ? 'web' : 'hd',
           lights: 'studio', floor: true, backdrop: null});
         this.slow = lowEnd() || slowGpu(this.v.gpu);
+        this.fitCull();
         this.dress();
         this.marks();
         // the stage resized (a narrow column, then a wide one): framed again, so the body never ends up tiny or cut off
@@ -1325,7 +1347,6 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     applyPose(draw = true) {
       const v = this.v, body = this.body && this.body.who === this.who ? this.body.shape : null;
       if (!v || !v.base) return;
-      if (this.under) for (const m of this.under) m.polygonOffset = false;
       v.setPose(body, false);                   // the body first, its arms out: the relaxed stand is worked out from it
       let pose = this.pose === 'rest' ? null : this.relaxedPose(v.base.bones, v.base.root);
       if (pose && body) {
@@ -1333,11 +1354,102 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         for (const [n, x] of Object.entries(pose.bones)) both[n] = Object.assign({}, both[n], x);
         pose = {bones: both};
       }
+      // 2026-12-16 (fit audit G): Lucia in mid or high heels in the game's heels idle (its legs only), when DEPTH.heels is on.
+      // The legs turn from their rest (or the body shape's) as the clip says
+      const heel = this.heelPose();
+      if (heel) {
+        const Q = this.THREE.Quaternion, out = {bones: Object.assign({}, (pose || body || {}).bones || {})};
+        for (const [n, d] of Object.entries(heel.bones)) {
+          const r = v.base.rest.get(n);
+          if (!r) continue;
+          const had = out.bones[n] && Array.isArray(out.bones[n].r) ? new Q().fromArray(out.bones[n].r) : r[1].clone();
+          out.bones[n] = Object.assign({}, out.bones[n], {r: had.multiply(new Q().fromArray(d)).normalize().toArray()});
+        }
+        pose = out;
+      }
       v.setPose(pose || body, false);
       this.under = body ? this.skin() : null;
+      this.depthAgain();
       this.forgetRest();
       this.helpers();
       if (draw) { v.cull(false); this.frameAgain(); }
+    }
+    // the heels idle's legs when a worn, shown feet piece is one of the heels models (stage3d-fit.js HEELS), else null
+    heelPose() {
+      const F = FIT(), idx = indexLoaded.get(this.who);
+      if (!F || !idx || this.pose === 'rest' || !DEPTH.heels) { this.heel = ''; return null; }
+      const files = [];
+      for (const [k, s] of this.v.slots) if (!s.hidden && idx.items[k] && idx.items[k].slot === 'feet') files.push(this.files.get(k) || '');
+      const h = F.heels(this.who, files);
+      this.heel = h ? 'heels' : '';
+      return h;
+    }
+    // the fit (ui/stage3d-fit.js) after any change of what is worn, hidden or posed: the cull (the game's masks; a piece taken
+    // away whole cuts nothing; shoes stay), hair under hats, the depth of each layer and the grey stand-in. Without the file,
+    // or on any trouble with it: viewer3d's own cull, as before
+    fitCull() {
+      const v = this.v, F = FIT();
+      if (!v || !F || v.s3dCull) return;
+      const plain = v.cull.bind(v);
+      v.s3dCull = true;
+      v.cull = (draw = true) => {
+        try { const r = F.cull(this.THREE, v, {whole: k => this.slotOf(k) !== 'feet'}); this.gone = new Set(r.gone); }
+        catch (e) {
+          this.fitFail(e); this.gone = new Set();
+          // 2026-12-16 review: the fit cull's own index and draw range go back to whole meshes first, then viewer3d's own cull
+          try { v.base?.root?.traverse?.(o => { const U = o.userData, g = o.geometry; if (!o.isMesh || !g || !U || !U.sgIndex) return; if (U.s3dCount != null || (g.index && g.index.array.length !== U.sgIndex.length)) { g.setIndex(new this.THREE.BufferAttribute(U.sgIndex.slice(), 1)); g.setDrawRange(0, Infinity); U.s3dCount = null; } }); for (const s of v.slots.values()) s.root?.traverse?.(o => { const U = o.userData, g = o.geometry; if (o.isMesh && g && U && U.sgIndex && U.s3dCount != null) { g.setIndex(new this.THREE.BufferAttribute(U.sgIndex.slice(), 1)); g.setDrawRange(0, Infinity); U.s3dCount = null; } }); } catch { /* as it is */ }
+          plain(false); try { F.standIn(this.THREE, v, this.bare || {}); } catch { /* none made */ }
+        }
+        if (draw) v.render();
+      };
+    }
+    slotOf(k) { const idx = indexLoaded.get(this.who), g = idx && idx.items[k]; return g ? g.slot : ''; }
+    // a fit error is kept (fitError) and said once in the console, so it is never silent
+    fitFail(e) { this.fitError = e; if (!this.fitSaid) { this.fitSaid = true; try { console.warn('3D fit:', e); } catch { /* no console */ } } }
+    fitNow() {
+      const v = this.v, F = FIT(), THREE = this.THREE;
+      if (!v || !v.base) return;
+      if (!F) { v.cull(false); return; }
+      this.fitCull();   // the fit file came after the viewer was made: its cull from now on (review nit)
+      try {
+        const was = this.heel || '';
+        this.heelPose();
+        if ((this.heel || '') !== was) this.applyPose(false);
+        const roots = test => [...v.slots].filter(([k, s]) => !s.hidden && test(k, s)).map(([, s]) => s.root);
+        // a hood up is a hat too: the tops are looked at above the middle of the head only (hats() hoods)
+        F.hats(THREE, v, {hats: roots(k => HATS.has(this.slotOf(k))), hoods: roots(k => HOODS.has(this.slotOf(k))),
+          hair: roots((k, s) => k === 'base-hair' || s.hair), centre: F.headCentre(THREE, v)});
+        if (F.coverNow) F.coverNow(THREE, v);   // 2026-12-16 review: never the cover of pieces taken off or hidden
+        v.cull(false);
+        this.layerDepth = F.layers(v, DEPTH);
+        this.depthAgain();
+        // never bare: what nothing drawn covers gets the grey stand-in. By the slots, the masks and the cover pass (a teddy in
+        // the slot 'accessory' covers the chest). Jason's chest is no matter: bare in his game looks (diving, swim shorts)
+        const drawn = [...v.slots].filter(([k, s]) => !s.hidden && !(this.gone && this.gone.has(k))).map(([k, s]) => ({slot: this.slotOf(k), s}));
+        this.bare = F.bare(THREE, v, {pieces: drawn, parts: this.who === 'jason' ? ['hips'] : ['chest', 'hips']});
+        F.standIn(THREE, v, this.bare);
+      } catch (e) { this.fitFail(e); try { v.cull(false); } catch { /* viewer3d's own */ } }
+    }
+    // clothes over clothes where the masks stop short (stage3d-fit.js cover): in small slices after the picture is on show;
+    // the stage draws again when what is covered changed. A newer look stops it
+    async coverLater(seq) {
+      const F = FIT(), v = this.v;
+      if (!F || !v || !v.base) return;
+      // hidden: a hide() since this pass began starts its own pass; this older one, ending later, must not write what it found
+      // for pieces now hidden (review 2026-12-16)
+      const hid = this.hideSeq || 0, alive = () => seq === this.seq && hid === (this.hideSeq || 0) && !this.disposed && this.v === v && !!v.base;
+      let changed = false;
+      try { changed = await F.cover(this.THREE, v, {alive}); } catch (e) { this.fitFail(e); return; }
+      if (changed && alive()) { this.quietly(() => this.fitNow()); this.draw(); }
+    }
+    // the depth offsets of the materials (sink): each layer of clothing (stage3d-fit.js layers) and, with a body shape, the
+    // skin under clothes (2.5 cm); without the fit file the jackets as before (3.5 cm nearer)
+    depthAgain() {
+      const now = new Map(this.layerDepth || []);
+      if (this.under) for (const m of this.under) now.set(m, Math.max(now.get(m) || 0, 0.025));
+      if (this.over) for (const m of this.over) now.set(m, Math.min(now.get(m) || 0, -DEPTH.outer));
+      for (const m of this.depth || []) if (!now.has(m[0])) { m[0].polygonOffset = false; m[0].polygonOffsetUnits = 0; }
+      this.depth = now;
     }
     // the skin under small pieces (see COVER): each worn piece's masks keep only the body regions it lies on, worked out
     // once per piece and body. On any trouble the game's own masks stay
@@ -1373,8 +1485,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
     }
     sink() {
       const c = this.v.camera, d = this.sph.radius, unit = c.near / (d * d) * (1 << 24);      // one metre, at the body's distance
-      const move = (mats, metres) => { if (mats) for (const m of mats) { m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit); } };
-      move(this.under, 0.025); move(this.over, -0.035);
+      if (this.depth) for (const [m, metres] of this.depth) { m.polygonOffset = metres !== 0; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = Math.round(metres * unit); }
     }
     // a jacket over a T-shirt: both are made for the bare body, so the shirt came through the jacket in big patches
     // (2026-12-11 review). The jacket is drawn a little nearer than it is (sink: 3.5 cm; with 2 cm a patch on the back was left)
@@ -1594,17 +1705,19 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const was = this.hidden, v = this.v;
       this.hidden = now;
       if (same || !v || !this.look) return;
+      this.hideSeq = (this.hideSeq || 0) + 1;                                   // a cover pass still running stops (coverLater)
       if (v.base && !this.basing) {                                             // a body on its way takes them along
         const done = this.snap(140);
-        this.applyHidden();
+        this.quietly(() => { this.applyHidden(); this.fitNow(); });
         this.draw();
         done();
+        void this.coverLater(this.seq);
       }
       // worn hair hidden: the body's own hair instead, and away again when the worn hair is back
       const idx = indexLoaded.get(this.look.who), hair = p => { const g = p.id && idx && idx.items[p.id]; return !!g && g.hair === true && g.slot === 'hair'; };
       if (this.look.pieces.some(p => hair(p) && now.has(p.id) !== was.has(p.id))) void this.setLook(this.look.who, this.look.pieces);
     }
-    applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.over = this.outer(); }
+    applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.over = DEPTH.outer ? this.outer() : null; this.depthAgain(); }
     glow(id) {
       const k = id == null ? '' : hexItem(id);
       if (k === this.lit) return;
@@ -1656,10 +1769,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
 
     async setLook(who, pieces) {
       const seq = ++this.seq, t0 = performance.now(), stats = {bytes: 0};
-      const out = {ok: false, who, shown: [], missing: [], similar: [], seconds: 0, bytes: 0};
+      const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0};
       if (this.failed) return Object.assign(out, {reason: this.failed});
       if (!WHO.includes(who)) throw new TypeError("who must be 'lucia' or 'jason'");
-      const list = (Array.isArray(pieces) ? pieces : []).slice(0, 40).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item)}));
+      const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item)}));
       this.look = {who, pieces: list};
       const stale = () => seq !== this.seq || this.disposed;
       const signal = this.ctl.signal;
@@ -1753,7 +1866,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (coming.length) this.helpers();
           this.applyHidden();
           this.cover();
-          v.cull(false);
+          this.fitNow();
           if (newBody) { if (first) this.pressed('full'); this.frameAgain(was); }
         });
         if (this.lit || v.lit != null) this.shine();
@@ -1762,10 +1875,19 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (!this.shown) { this.shown = true; this.root.classList.add('is-shown'); setTimeout(() => this.$('.s3d-hint').classList.add('is-gone'), 5000); }
         this.busy(total, total);
         this.$('.s3d-veil p').textContent = '';   // the model shows: no left-over "Loading … 5 of 5" for screen readers
-        for (const [k, x] of want) if (x.p && v.slots.has(k)) { out.shown.push(x.p.item); if (x.g.similar) out.similar.push(x.p.item); }
+        // clothes over clothes: worked out in slices while the new look is on show already; 'ready' when it is done
+        await this.coverLater(seq);
+        if (stale() || !this.v) return Object.assign(out, {reason: 'stale'});
+        for (const [k, x] of want) if (x.p && v.slots.has(k)) {
+          out.shown.push(x.p.item);
+          if (x.g.similar) out.similar.push(x.p.item);
+          if (!this.hidden.has(k) && !(this.gone && this.gone.has(k))) out.drawn++;
+        }
+        out.failed = out.missing.filter(m => m.reason !== 'none').map(m => m.item);
+        out.bare = this.bare ? Object.assign({}, this.bare) : null;
         for (const m of out.missing) this.emit('stage3d-miss', m);
         const missing = out.missing.length;
-        this.$('.s3d-note').textContent = missing ? fill(this.W.missing, {n: missing}) : '';
+        this.$('.s3d-note').textContent = missing && this.notes ? fill(this.W.missing, {n: missing}) : '';
         if (this.panelOpen && newBody) this.panelDraw();
         Object.assign(out, {ok: true, seconds: Math.round(performance.now() - t0) / 1000, bytes: stats.bytes});
         this.emit('stage3d-ready', out);
@@ -1780,6 +1902,44 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (unveil) unveil();                     // never a still left over the live stage
         if (this.bodyFor === seq) this.bodyFor = 0;
       }
+    }
+    // a picture of what is shown (2026-12-16, Outfit Studio 2: "a picture of the look"): a PNG Blob of w x h pixels (the
+    // stage's own size when not given), from the same camera, with the room when it is on; caption: one small line at the
+    // bottom. The stage on screen is drawn again as it was
+    async photo({w, h, caption} = {}) {
+      // a new body is loading (setLook mutes every picture meanwhile): wait for it, else the PNG was empty (review 2026-12-16).
+      // Still muted after that (about 30 s): 'busy', the page says try again
+      for (let n = 0; (this.mute || this.basing) && !this.disposed && n < 300; n++) await (this.basing ? this.basing.catch(() => {}) : new Promise(r => setTimeout(r, 100)));
+      if (this.mute && !this.disposed) throw failure('busy');
+      const v = this.v;
+      if (!v || !v.base || !this.shown || this.disposed || this.failed) throw failure('off');
+      const r = v.renderer, THREE = this.THREE;
+      w = Math.max(64, Math.min(4096, Math.round(Number(w) || this.root.clientWidth || 600)));
+      h = Math.max(64, Math.min(4096, Math.round(Number(h) || this.root.clientHeight || 800)));
+      const size = r.getSize(new THREE.Vector2()), ratio = r.getPixelRatio(), aspect = v.camera.aspect;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      try {
+        r.setPixelRatio(1); r.setSize(w, h, false);
+        v.camera.aspect = w / h; v.camera.updateProjectionMatrix();
+        v.render();
+        g.drawImage(r.domElement, 0, 0, w, h);    // read at once, before anything else draws
+      } finally {
+        r.setPixelRatio(ratio); r.setSize(size.x, size.y, false);
+        v.camera.aspect = aspect; v.camera.updateProjectionMatrix();
+        this.draw();
+      }
+      const text = String(caption == null ? '' : caption).replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (text) {
+        const px = Math.max(11, Math.round(h * 0.022)), pad = Math.round(px * 0.8);
+        g.fillStyle = 'rgba(8,4,16,.55)'; g.fillRect(0, h - px - pad * 2, w, px + pad * 2);
+        g.font = `600 ${px}px system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,246,251,.92)';
+        g.fillText(text, w / 2, h - pad - px / 2, w - pad * 2);
+      }
+      const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+      if (!blob) throw failure('bad');
+      return blob;
     }
     dispose() {
       this.disposed = true;
@@ -1840,6 +2000,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         set(x) { if (st) return st.set(x); saveSettings(cleanSettings(x, viewSettings())); return this.settings(); },
         settings() { return st ? st.settings() : viewSettings(); },
         setPose(name) { if (st) st.setPose(name); },
+        photo(o) { return st ? st.photo(o) : Promise.reject(failure('off')); },
         dispose() { if (st) st.dispose(); st = null; for (const off of heard) off(); heard = []; },
         get stage() { return st; },
       };
@@ -1859,6 +2020,15 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       const g = j && id && Object.prototype.hasOwnProperty.call(j.items, id) ? j.items[id] : null;
       return g ? g.similar === true : undefined;
     },
+    // 2026-12-16 (Outfit Studio 2): true when the loaded index has a model for this piece, false when it has none, null
+    // while the index is not loaded (it comes with the first look of that character). Answers at once, never asks the server
+    hasModel(who, piece) {
+      const j = indexLoaded.get(who), id = hexItem(piece && typeof piece === 'object' ? piece.item : piece);
+      if (!j) return null;
+      return !!id && Object.prototype.hasOwnProperty.call(j.items, id);
+    },
+    MAX_PIECES,
+    _depth: DEPTH,                            // the fit test tunes these
     _coverHides: coverHides,                  // the page test's view of the skin rule (COVER)
     _thumbHooks: hooks, _thumbWaiting: () => waiting.length,   // the page test's view of the picture queue
     _net: NET,                                // the page test's view of the download limits

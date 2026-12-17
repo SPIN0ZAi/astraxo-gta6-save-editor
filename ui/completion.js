@@ -11,6 +11,12 @@
 //   POST /api/completion {slot}               the parts of the save, read when the tab is opened
 //   POST /api/completion_again {slot}         the finished lines the same pick would still change, asked after the first paint
 //   POST /api/completion_preview {slot, pick} the checklist after the picks; nothing is written
+//   POST /api/completion_export {slot, format} 1.2.7: his Export progress (CSV or JSON), a file; nothing is written
+// 1.2.7 (2026-12-16; the owner: "copy/port everything useful", "all bug fixes, add the new things he added"): what Save
+// Garage 1.63.1 offers beyond 1.56.0, each a Trial with what it does and how sure it is (ui/completion-127.locales.js has
+// the words): the card sets left one player short for Don't Touch My Deck and the cards put back, the stunt challenge
+// ticks, challenges one by one, the range cheats, story fixes, heist prep, range rewards, street encounters, profile
+// awards, optional tasks recorded, the story missions (read only) and Export progress; texts with wrong advice replaced.
 // app.js gives its helpers (ctx), draws pane() in the category, and sends body() as /api/patch's 'completion'.
 window.CompletionTab = ctx => {
   const {esc, icon, t, tv, money, render} = ctx;
@@ -35,14 +41,16 @@ window.CompletionTab = ctx => {
   // 2026-12-11: Save Garage 1.57.0's Apply again also names the stunt ticks and the range rewards, which this Completion
   // does not apply (yet), and Bret's decks, which it applies only as an experiment on their own row (EXP_LINES, with the
   // label). Never an "Apply again" for any of them (engine/completion.py NOT_AGAIN leaves them out too)
-  const NOT_AGAIN = new Set(['stuntTicks', 'rangeRewards', 'bret']);
+  // 1.2.7: the stunt ticks and the range rewards are offered now (their folds), so only Bret's stays out
+  const NOT_AGAIN = new Set(['bret']);
   const againOf = lines => Object.fromEntries(Object.entries(lines).filter(([k])=>!NOT_AGAIN.has(k)));
   const EXP_COLL = ['bookswaps', 'magazinestyles', 'flamingos'];
   const ME_TESTED = new Set(['collab1010']);                                       // missed events tested on a PS5; any other that can be offered again is an experiment
   const meExp = k => !(ME_TESTED.has(k) || S.C?.missedEvents?.events?.find(e=>e.key === k)?.status === 'tested');
   // 2026-12-11 his two undo repairs (sgx/collectibles2.py WYMAN'S SHELLS and HIDEOUT WATCHES), experiments: the
   // experiment name his apply wants with each, as his page sends it
-  const REPAIR = {wyman_shells:'wymanshells', hideout_watches:'hideoutwatches'};
+  const REPAIR = {wyman_shells:'wymanshells', hideout_watches:'hideoutwatches', cards_back:'cardsback'};   // 1.2.7: CARDS BACK (#121)
+  const STUNT_TICK = {jumps:'challenges', base:'basePar'};                        // 1.2.7: the tick each stunt type has on the map (#231)
   const FEAT_ALL = {discovery:{categories:'all'}, gyms:{gyms:'all'}, activities:{spots:'all', character:'lucia'},
     hoops:{hoops:'all', scored:true, county_counters:'update'}, vehicles:{count:'min'}, challenges:{categories:'all'}};
   const CATS = [
@@ -53,15 +61,17 @@ window.CompletionTab = ctx => {
     ['disc', 'cxCatDisc', 'cxCatDiscD', 'search', ['vehicles', 'weapons', 'animals']]];
   const CAT_SEC = {'STORY & TASKS':'story', 'EXPLORATION & ACTIVITIES':'acts', DISCOVERY:'disc'};
   const PART_NAME = {stunts:'cxStunts', compendium:'cxComp', discovery:'cxDisc', challenges:'cxChal', cheats:'cxCh', gyms:'cxGyms', activities:'cxMed', robberies:'cxRob',
-    fencing:'cxFence', activities2:'cxActs', hoops:'cxHoops', vehicles:'cxVeh', collectibles:'cxColl', missedEvents:'cxMe', tasks:'cxTasks', gangs:'cxGangs', checklist:'cxChecklist'};
+    fencing:'cxFence', activities2:'cxActs', hoops:'cxHoops', vehicles:'cxVeh', collectibles:'cxColl', missedEvents:'cxMe', tasks:'cxTasks', gangs:'cxGangs', checklist:'cxChecklist',
+    storyFixes:'cxZSf', heistPrep:'cxZHp', rangeRewards:'cxZRr', encounters:'cxZEnc', awards:'cxZAw', sidemissions:'cxZOt', missions:'cxZMi'};
   const SHOWN = ['checklist', 'missedEvents', 'cheats', 'stunts', 'compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles', 'tasks', 'gangs'];
 
   // ---- state: the picks and the read data belong to one save; what is open stays while the page is open
-  const fresh = () => ({for:'', loading:false, error:'', C:null, again:{}, P:{}, card:null, view:{want:'', sig:'', data:null, busy:false}});
+  // tk: the stunt types picked only for their ticks; cb: the card sets ticked to put back; ex: the export's last word
+  const fresh = () => ({for:'', loading:false, error:'', C:null, again:{}, P:{}, card:null, tk:new Set(), cb:new Set(), ex:'', view:{want:'', sig:'', data:null, busy:false}});
   let S = fresh();
   const ui = {open:new Set(), exp:false, line:{}, cq:'', cf:'', fq:'', fs:''};
   function reset() { S = fresh(); }                                                // another save, or this one read again
-  function clear() { S.P = {}; S.card = null; S.view.want = S.view.sig = ''; S.view.data = null; }   // Undo all: the picks only
+  function clear() { S.P = {}; S.card = null; S.tk = new Set(); S.cb = new Set(); S.view.want = S.view.sig = ''; S.view.data = null; }   // Undo all: the picks only
   const copyOf = v => JSON.parse(JSON.stringify(v));
 
   async function load() {
@@ -88,12 +98,14 @@ window.CompletionTab = ctx => {
   }
   function setRob(feat, cur) { if (cur.size) S.P[feat] = feat === 'robberies' ? {lines:[...cur], vaults:'large'} : {lines:[...cur], character:'lucia'}; else delete S.P[feat]; }
   // the cards' pocket option and whose pocket: kept for this save, so a pick made later keeps them. Off at first
-  const cardOpt = () => S.card ||= {give:false, who:S.C?.collectibles?.categories?.find(c=>c.key === 'cards')?.activeCharacter === 'jason' ? 'jason' : 'lucia'};
+  // 1.2.7 sets: his CARD SETS (one player per set left on the map, the cards given to a pocket: 'give' goes with it)
+  const cardOpt = () => S.card ||= {give:false, sets:false, who:S.C?.collectibles?.categories?.find(c=>c.key === 'cards')?.activeCharacter === 'jason' ? 'jason' : 'lucia'};
   function setColl(cats, rep = S.P.collectibles?.repair || []) {
-    const o = cardOpt(), cur = [...new Set(cats)], R = [...new Set(rep)].filter(r=>REPAIR[r]);
+    const o = cardOpt(), cur = [...new Set(cats)], R = [...new Set(rep)].filter(r=>REPAIR[r] && (r !== 'cards_back' || (S.cb.size && !cur.includes('cards'))));
     if (!cur.length && !R.length) { delete S.P.collectibles; return; }
-    const exp = cur.filter(k=>EXP_COLL.includes(k)).concat(R.map(r=>REPAIR[r])), give = o.give && cur.includes('cards');
-    S.P.collectibles = {categories:cur, card_items:o.give ? 'give' : 'skip', watch_items:'skip', ...(give ? {card_character:o.who} : {}), ...(exp.length ? {experimental:exp} : {}), ...(R.length ? {repair:R} : {})};
+    const sets = o.sets && cur.includes('cards'), exp = cur.filter(k=>EXP_COLL.includes(k)).concat(R.map(r=>REPAIR[r]), sets ? ['cardsets'] : []), give = (o.give || sets) && cur.includes('cards');
+    S.P.collectibles = {categories:cur, card_items:o.give || sets ? 'give' : 'skip', watch_items:'skip', ...(give ? {card_character:o.who} : {}), ...(sets ? {cards:'sets_but_one'} : {}), ...(exp.length ? {experimental:exp} : {}), ...(R.length ? {repair:R} : {}),
+      ...(R.includes('cards_back') ? {card_sets:[...S.cb]} : {})};
   }
   // "Include experiments" off: every experimental pick out (the collectibles kinds, his repairs, the experimental lines and,
   // 2026-12-11 review 5, the missed events not tested on a PS5). The box decides what "Complete everything" adds; one by one an
@@ -103,6 +115,8 @@ window.CompletionTab = ctx => {
     for (const k of EXP_LINES) if (S.P.activities2?.lines?.includes(k)) pickAct(k, false);
     const me = S.P.missedEvents;
     if (me) { for (const k of Object.keys(me)) if (meExp(k)) delete me[k]; if (!Object.keys(me).length) delete S.P.missedEvents; }
+    for (const k of ['rangeRewards', 'encounters', 'awards', 'sidemissions']) delete S.P[k];          // 1.2.7: experiments too
+    if (S.P.heistPrep?.towers) { const {towers, ...rest} = S.P.heistPrep; if (Object.keys(rest).length) S.P.heistPrep = rest; else delete S.P.heistPrep; }
   }
   function pickRepair(key, on) {
     if (!REPAIR[key]) return;
@@ -144,9 +158,29 @@ window.CompletionTab = ctx => {
   }
   function pickFeat(feat, on) { if (on) S.P[feat] = copyOf(FEAT_ALL[feat]); else delete S.P[feat]; }
   const openStunts = () => (S.C?.stunts?.groups || []).filter(g=>g.done < g.count).map(g=>g.id);
-  function setStunts(ids) { if (ids.length) S.P.stunts = {groups:[...ids]}; else delete S.P.stunts; }
+  // 1.2.7: a type's tick on the map (his stunt challenges, #231) goes in 'options'; only for a type that is picked
+  function setStunts(ids, opts = S.P.stunts?.options) {
+    const o = Object.fromEntries(Object.entries(opts || {}).filter(([k, v])=>v && ids.some(g=>STUNT_TICK[g] === k)));
+    for (const g of [...S.tk]) if (!ids.includes(g)) S.tk.delete(g);
+    if (ids.length) S.P.stunts = {groups:[...ids], ...(Object.keys(o).length ? {options:o} : {})}; else delete S.P.stunts;
+  }
+  function pickTick(g, on) {
+    const ids = new Set(S.P.stunts?.groups || []), o = {...(S.P.stunts?.options || {})};
+    if (on) { if (!ids.has(g)) S.tk.add(g); ids.add(g); o[STUNT_TICK[g]] = true; }
+    else { delete o[STUNT_TICK[g]]; if (S.tk.has(g)) { ids.delete(g); S.tk.delete(g); } }
+    setStunts([...ids], o);
+  }
+  const ticked = g => !!S.P.stunts?.options?.[STUNT_TICK[g]];
   const chalKeys = () => (S.C?.challenges?.categories || []).map(c=>c.key);
-  const chalPicked = () => !S.P.challenges ? [] : S.P.challenges.categories === 'all' ? chalKeys() : S.P.challenges.categories;
+  const chalPicked = () => !S.P.challenges?.categories ? [] : S.P.challenges.categories === 'all' ? chalKeys() : S.P.challenges.categories;
+  // 1.2.7: single challenges beside whole kinds (his challenges.apply, #308); a kind picked whole takes its singles out
+  const chalOne = () => S.P.challenges?.challenges || [];
+  function setChal(cats, ids = chalOne()) {
+    const whole = new Set(cats === 'all' ? chalKeys() : cats), C = S.C?.challenges?.categories || [];
+    const one = [...new Set(ids)].filter(id=>!C.some(c=>whole.has(c.key) && (c.challenges || []).some(q=>q.id === id)));
+    if (cats === 'all' || whole.size || one.length) S.P.challenges = {...(cats === 'all' ? {categories:'all'} : whole.size ? {categories:[...whole]} : {}), ...(one.length ? {challenges:one} : {})};
+    else delete S.P.challenges;
+  }
 
   function linePicked(key) {
     const p = LINE_PICK[key], P = S.P;
@@ -189,7 +223,8 @@ window.CompletionTab = ctx => {
   }
 
   // ---- how many changes, what Prepare sends, and the Review lines
-  const PARTS = ['stunts', 'compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles'];
+  const PARTS = ['stunts', 'compendium', 'discovery', 'challenges', 'gyms', 'activities', 'robberies', 'fencing', 'activities2', 'hoops', 'vehicles', 'collectibles',
+    'storyFixes', 'heistPrep', 'rangeRewards', 'awards', 'sidemissions', 'encounters'];                   // 1.2.7: the extras
   const cheatsAll = () => S.P.cheats?.cheats === 'all', cheatsHas = () => (S.C?.cheats?.cheats || []).every(c=>c.unlocked && c.trackerDone);
   const count = () => PARTS.filter(k=>S.P[k]).length + Object.keys(S.P.missedEvents || {}).length + (cheatsAll() ? 1 : 0) + (S.P.cheats?.story_flag ? 1 : 0);
   const body = () => count() ? copyOf(S.P) : null;
@@ -197,10 +232,10 @@ window.CompletionTab = ctx => {
   function review() {
     const P = S.P, C = S.C || {}, out = [];
     const add = (part, what) => out.push(`<li><span>${x('cxTab')}: ${x(PART_NAME[part])} <small>· ${what.filter(Boolean).map(esc).join(', ')} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>+${Math.max(1, what.length)}</b></span></li>`);
-    if (P.stunts) add('stunts', P.stunts.groups.map(g=>phrase(C.stunts?.groups?.find(q=>q.id === g)?.label || g)));
+    if (P.stunts) add('stunts', P.stunts.groups.map(g=>phrase(C.stunts?.groups?.find(q=>q.id === g)?.label || g) + (ticked(g) ? ` (${t('cxZTickRv')})` : '')));
     if (P.compendium) add('compendium', P.compendium.groups.map(g=>t(g === 'animals' ? 'cxAnimals' : 'cxWeapons')));
     if (P.discovery) add('discovery', [t('cxEvery')]);
-    if (P.challenges) add('challenges', chalPicked().map(k=>phrase(C.challenges?.categories?.find(c=>c.key === k)?.label || k)));
+    if (P.challenges) add('challenges', [...chalPicked().map(k=>phrase(C.challenges?.categories?.find(c=>c.key === k)?.label || k)), ...(chalOne().length ? [tv('cxZChalRv', {n:chalOne().length})] : [])]);
     if (P.gyms) add('gyms', [t('cxGymsAll')]);
     if (P.activities) add('activities', [t('cxMedEvery')]);
     if (P.robberies) add('robberies', P.robberies.lines.map(k=>robName('robberies', k)));
@@ -212,9 +247,17 @@ window.CompletionTab = ctx => {
     // the experimental kinds' names say so already, in every language (2026-12-11: this note stood in the middle of the next line and cut
     // "whose pocket" out of the Review; it has its own line now)
     if (P.collectibles) add('collectibles', [...P.collectibles.categories.map(k=>t('cxK_' + k)), ...(P.collectibles.card_character ? [`${t('cxWho')}: ${P.collectibles.card_character === 'jason' ? 'Jason' : 'Lucia'}`] : []),
-      ...(P.collectibles.repair || []).map(r=>`${t(r === 'wyman_shells' ? 'cxRepRvW' : 'cxRepRvH')} (${t('cxExpTag')})`)]);
+      ...(P.collectibles.cards ? [`${t('cxZSets')} (${t('cxExpTag')})`] : []),
+      ...(P.collectibles.repair || []).map(r=>r === 'cards_back' ? `${tv('cxZBackRv', {n:(P.collectibles.card_sets || []).length})} (${t('cxExpTag')})` : `${t(r === 'wyman_shells' ? 'cxRepRvW' : 'cxRepRvH')} (${t('cxExpTag')})`)]);
     if (cheatsAll() || P.cheats?.story_flag) add('cheats', [...(cheatsAll() ? [tv('cxChAll', {n:C.cheats?.cheats?.length || 62})] : []), ...(P.cheats.story_flag ? [t('cxChFlag')] : [])]);
     if (P.missedEvents) add('missedEvents', Object.keys(P.missedEvents).map(k=>{ const s = C.missedEvents?.events?.find(e=>e.key === k)?.name || k; return meExp(k) ? expTag(s) : s; }));
+    // 1.2.7: the extras, each by its name; the experiments say so
+    if (P.storyFixes) add('storyFixes', Object.keys(P.storyFixes).map(k=>k === 'raulCall' ? t('cxZSfRaul') : k));
+    if (P.heistPrep) add('heistPrep', [...(P.heistPrep.intel ? [t('cxZIntel')] : []), ...(P.heistPrep.towers ? [expTag(tv('cxZTowers', {n:P.heistPrep.towers, of:3}))] : [])]);
+    if (P.rangeRewards) add('rangeRewards', [expTag(t('cxZRr'))]);
+    if (P.encounters) add('encounters', P.encounters.families.map(id=>expTag(encName(id))));
+    if (P.awards) add('awards', [expTag(t('cxZAw'))]);
+    if (P.sidemissions) add('sidemissions', [expTag(tv('cxZOtN', {n:P.sidemissions.tasks.length}))]);
     return out.join('');
   }
 
@@ -253,13 +296,13 @@ window.CompletionTab = ctx => {
   const more = (id, html) => `<details class="cx-more" id="cx-more-${id}"><summary>${x('cxMoreHelp')}</summary><div>${html}</div></details>`;
   const tested = () => `<span class="cx-tested">${icon('check')}${x('cxSgTested')}</span>`;
   // the one control of a row: picked (what will happen, Undo), done and still updatable, done, or its button
-  function control({id, picked, will, undo, add, data, label, done, doneText, again, exp, raise}) {
+  function control({id, picked, will, undo, add, data, label, vars, done, doneText, again, exp, raise}) {
     const key = 'cx-b-' + id;
     if (picked) return `<span class="cx-will">${icon('check')}${x(will)}</span>${btn(x('cxUndo'), undo, data, 'quiet', false, key)}`;
     if (raise) return btn(x('cxRaise'), add, data, '', false, key);
     if (done && again) return `${pill(x('cxCanUpdate'), 'good')}${btn(x('cxAgain'), add, data, '', false, key)}`;
     if (done) return pill(x(doneText || 'cxDone'), 'good');
-    return (exp ? pill(x('cxExpTag'), 'exp') : '') + btn(x(label), add, data, '', false, key);
+    return (exp ? pill(x('cxExpTag'), 'exp') : '') + btn(x(label, vars), add, data, '', false, key);
   }
   const row = (name, help, ctl, extra = '', on = false) => `<div class="cx-row${on ? ' on' : ''}"><div class="cx-row-t"><b>${name}</b>${help ? `<small>${help}</small>` : ''}</div><div class="cx-row-c">${ctl}</div>${extra}</div>`;
   const rows = html => `<div class="cx-rows">${html}</div>`;
@@ -296,7 +339,7 @@ window.CompletionTab = ctx => {
     else if (!full && (!lineReady(l.key) || lineHeld(l.key))) ctl = `<span class="cx-why">${x('cxUnread')}</span>`;
     else ctl = control({id:'line-' + l.key, picked:picked && (!full || raise || !!again), will:again ? 'cxWillComp' : 'cxPicked', undo:'cxLine', add:'cxLine', data:{k:l.key}, label:exp ? 'cxTry' : 'cxDo', done:full, again:!!again, raise, exp:exp && !full});
     if (absent && (full || picked)) extra += `<p class="cx-row-x">${x(absent === 1 ? 'cxRec1' : 'cxRecN', {n:money(absent), of:money(al.records.length)})} ${x('cxRecWhy')}</p>`;
-    if (l.key === 'cardsets' && !full) extra += `<p class="cx-row-x">${x('cxCardHint')}</p>`;
+    if (l.key === 'cardsets' && !full) extra += `<p class="cx-row-x">${x('cxZCardHint')}</p>`;         // 1.2.7: the advice that was wrong (#453, #482)
     if (again && !picked) extra += `<p class="cx-row-x">${x('cxAgainWhy')}</p>`;
     const facts = [`<span class="cx-v">${esc(of(l.value, l.of))}${moved ? ` <b>→ ${esc(of(a.value, a.of))}</b>` : ''}</span>`, `<span>${x('cxWorth', {p:l.weight + '%'})}</span>`, l.grade === 'partial' ? `<span>${x('cxPartOnly')}</span>` : '', l.itemsAgree === false ? `<span class="bad">${x('cxNoItems')}</span>` : ''].join('');
     return `<li class="cx-line${picked ? ' on' : ''}${full ? ' done' : ''}" data-cx-line="${esc(l.key)}"><div class="cx-row-t"><b>${esc(phrase(sentence(l.label)))}</b>${bar(l.percent ?? (full ? 100 : 0), moved ? a.percent ?? 0 : undefined)}<small class="cx-facts">${facts}</small></div><div class="cx-row-c">${ctl}</div>${extra}</li>`;
@@ -358,7 +401,18 @@ window.CompletionTab = ctx => {
   function stunts(C) {
     const on = new Set(S.P.stunts?.groups || []), left = C.groups.filter(g=>g.done < g.count && !on.has(g.id)).length;
     return `${note(x('cxStuntsD', {n:money(C.for100), u:C.uniqueTotal == null ? '–' : money(C.uniqueTotal)}) + ' ' + x('cxStuntsMore'))}${left > 1 ? btn(x('cxStuntsAll'), 'cxStunt', {g:'all'}, '', false, 'cx-b-stunt-all') : ''}${rows(C.groups.map(g=>row(esc(phrase(g.label)), x('cxInSave', {n:money(g.done), of:money(g.count)}),
-      control({id:'stunt-' + g.id, picked:on.has(g.id), will:'cxWillComp', undo:'cxStuntUndo', add:'cxStunt', data:{g:g.id}, label:'cxMarkAll', done:g.done >= g.count, doneText:'cxAllDone'}), '', on.has(g.id))).join(''))}`;
+      control({id:'stunt-' + g.id, picked:on.has(g.id) && !S.tk.has(g.id), will:'cxWillComp', undo:'cxStuntUndo', add:'cxStunt', data:{g:g.id}, label:'cxMarkAll', done:g.done >= g.count, doneText:'cxAllDone'}), '', on.has(g.id) && !S.tk.has(g.id))).join(''))}${ticks(C)}`;
+  }
+  // 1.2.7 his stunt challenges on the map (savedit STUNT_OPTIONS; #231, tested on a PS5 by a player): the stunt jumps'
+  // challenge box and the base jumps' Par Time Beaten, ticked the way the game ticks them; "Apply again" when his reapply
+  // finds stunts an editor marked done without the tick
+  function ticks(C) {
+    const list = (C.groups || []).filter(g=>STUNT_TICK[g.id] && g.count && g.doneExtra != null), again = S.again?.stuntTicks?.choice;
+    if (!list.length) return '';
+    const one = g => { const left = g.count - g.doneExtra, on = ticked(g.id), tAgain = again && (again.groups || []).includes(g.id);
+      return row(`${x(g.id === 'jumps' ? 'cxZTickJ' : 'cxZTickB', {n:money(g.doneExtra), of:money(g.count)})} ${trial()}`, '', control({id:'tick-' + g.id, picked:on, will:'cxZTickWill', undo:'cxTickUndo', add:'cxTick', data:{g:g.id},
+        label:'cxZTickDo', vars:{n:money(left)}, done:!left && !tAgain, doneText:'cxAllDone', again:!left && !!tAgain}), '', on); };
+    return `<div class="cx-sub"><h5>${x('cxZTickH')}</h5>${note(x('cxZTickD'))}${rows(list.map(one).join(''))}</div>`;
   }
   const compTypes = C => (C.types || []).filter(q=>q.group === 'animals' || q.group === 'weapons');
   function compendium(C) {
@@ -374,7 +428,14 @@ window.CompletionTab = ctx => {
   function challenges(C) {
     const on = new Set(chalPicked());
     return `${note(x('cxChalD', {n:money(C.done ?? 0)}) + ' ' + x('cxChalMore'))}${C.categories.some(c=>c.done < c.of && !on.has(c.key)) ? btn(x('cxChalAll'), 'cxAdd', {f:'challenges', v:'all'}, '', false, 'cx-b-chal-all') : ''}${rows(C.categories.map(c=>row(esc(phrase(c.label)), x('cxCompleted', {n:c.done, of:c.of}),
-      control({id:'chal-' + c.key, picked:on.has(c.key), will:'cxWillComp', undo:'cxUndo', add:'cxAdd', data:{f:'challenges', v:c.key}, label:'cxDo', done:c.done >= c.of, doneText:'cxAllDone'}), '', on.has(c.key))).join(''))}`;
+      control({id:'chal-' + c.key, picked:on.has(c.key), will:'cxWillComp', undo:'cxUndo', add:'cxAdd', data:{f:'challenges', v:c.key}, label:'cxDo', done:c.done >= c.of, doneText:'cxAllDone'}), singles(c, on.has(c.key)), on.has(c.key))).join(''))}`;
+  }
+  // 1.2.7: a kind's open challenges one by one (his #308), with their names where the game's text has one
+  function singles(c, whole) {
+    const open = (c.challenges || []).filter(q=>!q.done), k = 'chal-' + c.key, shown = ui.open.has(k), one = new Set(chalOne());
+    if (!open.length || whole) return '';
+    const n = open.filter(q=>one.has(q.id)).length;
+    return `<div class="cx-courses"><button type="button" class="cx-see" id="cx-one-${esc(c.key)}" data-action="cxFold" data-k="${esc(k)}" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxZChalOne')}</span>${n ? ` <b>${x('cxPickedN', {n})}</b>` : ''} ${trial()}</button>${shown ? `<ul class="cx-chips">${open.map(q=>`<li><label class="cx-check"><input type="checkbox" id="cx-ch-${esc(q.id)}" data-cx="chal" data-k="${esc(q.id)}" ${one.has(q.id) ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${esc(q.title || tv('cxZChalN', {n:q.n}))}${q.description ? `<small>${esc(q.description)}</small>` : ''}</span></label></li>`).join('')}</ul>` : ''}</div>`;
   }
   function gyms(C) {
     const list = C.gyms || [], n = list.filter(g=>g.owned).length;
@@ -401,11 +462,14 @@ window.CompletionTab = ctx => {
   }
   function activities(C) {
     const on = new Set(S.P.activities2?.lines || []), open = C.lines.filter(l=>!l.done_line && l.counter < l.of && !on.has(l.key) && l.key !== 'bret');
-    const help = l => l.key === 'shootingranges' ? ['cxHSr', 'cxHSr2', 'cxHSr3'] : l.confidence === 'verified' ? ['cxHPlayed'] : l.key === 'races' ? ['cxHRaces', 'cxHRacesT'] : l.key === 'drones' ? ['cxHDrones', 'cxHDronesT'] : l.key === 'bret' ? ['cxHBret'] : ['cxHCount'];
+    // 1.2.7: the range rewards come per range on quit or fail, not on a finish (his #378, #390); a slower race challenge
+    // sets its medal back (#278); the range cheats come with the gold (his RANGE CHEATS, #366)
+    const help = l => l.key === 'shootingranges' ? ['cxHSr', 'cxHSr2', 'cxZHSr3', 'cxZCheats'] : l.confidence === 'verified' ? ['cxHPlayed'] : l.key === 'races' ? ['cxHRaces', 'cxHRacesT'] : l.key === 'drones' ? ['cxHDrones', 'cxHDronesT'] : l.key === 'bret' ? ['cxHBret'] : l.key === 'racechallenges' ? ['cxHCount', 'cxZRaceSlow'] : ['cxHCount'];
+    const cheatsNow = l => { const it = l.cheats?.items || []; return it.length ? ' ' + x('cxZCheatsHas', {n:it.filter(i=>i.unlocked).length}) : ''; };
     const line = l => { const k = l.key, some = k === 'shootingranges' && S.P.activities2?.courses?.length;
       let ctl = control({id:'act-' + k, picked:on.has(k), will:'cxWillComp', undo:'cxActUndo', add:'cxAct', data:{v:k}, label:'cxDo', done:l.counter >= l.of, again:!!S.again?.[k], raise:canRaise(l), exp:k === 'bret' && l.counter < l.of});
       if (on.has(k) && some) ctl = ctl.replace(x('cxWillComp'), some === 1 ? x('cxCourse1') : x('cxCourseN', {n:some}));
-      return row(esc(phrase(sentence(l.label))), `<span class="cx-v">${esc(of(l.counter, l.of))}</span> · ${help(l).map(h=>x(h)).join(' ')}${oldSilver(l) ? ' ' + x('cxSilver') : ''}`, ctl, k === 'shootingranges' && (l.items || []).length ? courses(l) : '', on.has(k)) + (k === 'races' ? vc() : ''); };
+      return row(esc(phrase(sentence(l.label))), `<span class="cx-v">${esc(of(l.counter, l.of))}</span> · ${help(l).map(h=>x(h)).join(' ')}${k === 'shootingranges' ? cheatsNow(l) : ''}${oldSilver(l) ? ' ' + x('cxSilver') : ''}`, ctl, k === 'shootingranges' && (l.items || []).length ? courses(l) : '', on.has(k)) + (k === 'races' ? vc() : ''); };
     const vc = () => { const v = C.vc; return !v ? '' : row(esc(v.label), `<span class="cx-v">${esc(of(v.counter, v.of))}</span> · ${x('cxReward')} ${esc(v.reward)}${v.available ? '' : '. ' + x('cxUnread')}`, !v.available ? '' : control({id:'act-vc', picked:on.has('vc') && !v.done_line, will:'cxWillComp', undo:'cxActUndo', add:'cxAct', data:{v:'vc'}, label:'cxDo', done:v.done_line}), '', on.has('vc')); };
     return `${note(x('cxActsD'))}${open.length > 1 ? btn(x('cxDoAll'), 'cxAct', {v:'all'}, '', false, 'cx-b-act-all') : ''}${rows(C.lines.map(line).join(''))}`;
   }
@@ -427,9 +491,12 @@ window.CompletionTab = ctx => {
   function collectibles(C) {
     const on = new Set(S.P.collectibles?.categories || []), o = cardOpt();
     const help = c => { const v = {e:money(c.entries), f:money(c.found), n:c.line?.value ?? '?', of:c.line?.of ?? (c.key === 'watches' ? 70 : 30)}; return x('cxK' + c.key, v)
-      + (c.key === 'cards' ? (c.turnedIn ? ' ' + (c.turnedIn === 1 ? x('cxTurned1') : x('cxTurnedN', {n:money(c.turnedIn)})) : '') + ' ' + x('cxKcards2') : '')
+      + (c.key === 'cards' ? (c.turnedIn ? ' ' + (c.turnedIn === 1 ? x('cxTurned1') : x('cxTurnedN', {n:money(c.turnedIn)})) : '') + ' ' + x('cxZKcards2') : '')
       + (c.key === 'watches' && c.hideoutHeld ? ' ' + (c.hideoutHeld === 1 ? x('cxHeld1') : x('cxHeldN', {n:c.hideoutHeld})) : '') + (EXP_COLL.includes(c.key) ? ' ' + x('cxCounts') : ''); };
-    const pocket = `<div class="cx-pocket"><label class="cx-check"><input type="checkbox" id="cx-give" data-cx="give" ${o.give ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxGive')}<small>${x('cxGiveD')}</small></span></label><label class="cx-who"><span>${x('cxWho')}</span><select id="cx-who" data-cx="who" ${ctx.blocked() ? 'disabled' : ''}>${['lucia', 'jason'].map(w=>`<option value="${w}" ${o.who === w ? 'selected' : ''}>${w === 'lucia' ? 'Lucia' : 'Jason'}</option>`).join('')}</select></label></div>`;
+    const cards = (C.categories || []).find(c=>c.key === 'cards'), left = (cards?.setsButOne?.teams || []).filter(q=>q.player), shown = ui.open.has('setsleft');
+    // 1.2.7 his CARD SETS (#403, tested on an Xbox): one player per set stays on the map for Don't Touch My Deck
+    const sets = cards?.setsButOne ? `<label class="cx-check"><input type="checkbox" id="cx-sets" data-cx="sets" ${o.sets ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('cxZSets')} ${trial()}<small>${x('cxZSetsD')}</small></span></label>${left.length ? `<button type="button" class="cx-see" id="cx-setsleft" data-action="cxFold" data-k="setsleft" aria-expanded="${shown}">${icon('chevron')}<span>${x('cxZSetsLeft')}</span></button>${shown ? `<ul class="cx-chips">${left.map(q=>`<li>${esc(q.name)}: ${esc((q.leftOut || []).join(', '))}</li>`).join('')}</ul>` : ''}` : ''}` : '';
+    const pocket = `<div class="cx-pocket">${sets}<label class="cx-check"><input type="checkbox" id="cx-give" data-cx="give" ${o.give || o.sets ? 'checked' : ''} ${ctx.blocked() || o.sets ? 'disabled' : ''}><span>${x('cxGive')}<small>${x('cxZGiveD')}</small></span></label><label class="cx-who"><span>${x('cxWho')}</span><select id="cx-who" data-cx="who" ${ctx.blocked() ? 'disabled' : ''}>${['lucia', 'jason'].map(w=>`<option value="${w}" ${o.who === w ? 'selected' : ''}>${w === 'lucia' ? 'Lucia' : 'Jason'}</option>`).join('')}</select></label></div>`;
     return `${note(x('cxCollD'))}${warn(`<p>${x('cxCollWarn')}</p>`)}${rows(collCats(C).map(c=>row(x('cxK_' + c.key), help(c), c.blocked ? pill(x('cxUnread')) : control({id:'coll-' + c.key, picked:on.has(c.key), will:'cxWillFound', undo:'cxCollUndo', add:'cxColl', data:{v:c.key}, label:'cxMarkFound', done:collFull(c), doneText:'cxAllFound', exp:EXP_COLL.includes(c.key)}), c.key === 'cards' ? pocket : '', on.has(c.key))).join('') + repairRows(C))}${flamingos(C)}`;
   }
   // his undo repairs: a row each, only with "Include experiments" on and only when his read reports something to undo
@@ -440,7 +507,17 @@ window.CompletionTab = ctx => {
       control({id:'rep-' + k, picked:on.has(k), will:'cxRepWill', undo:'cxRepairUndo', add:'cxRepair', data:{v:k}, label}), '', on.has(k));
     const n = R.wyman_shells.length;
     return one('wyman_shells', 'cxRepW', `${x('cxRepWD')} ${x(n === 1 ? 'cxRepW1' : 'cxRepWN', {n:money(n), of:15})} ${x('cxRepWRisk')}`, 'cxRepWDo')
-      + one('hideout_watches', 'cxRepH', `${x('cxRepHD')} ${esc(R.hideout_watches.map(h=>h.name || h.owner).join(', '))}. ${x('cxRepHWhy')} ${x('cxRepHRisk')}`, 'cxRepHDo');
+      + one('hideout_watches', 'cxRepH', `${x('cxRepHD')} ${esc(R.hideout_watches.map(h=>h.name || h.owner).join(', '))}. ${x('cxRepHWhy')} ${x('cxRepHRisk')}`, 'cxRepHDo') + cardsBack(C, on);
+  }
+  // 1.2.7 his CARDS BACK (#121): for each set ticked, one player's bulk-marked cards back to never found
+  function cardsBack(C, on) {
+    const ready = ((C.categories || []).find(c=>c.key === 'cards')?.setsBack?.teams || []).filter(q=>q.status === 'ready');
+    if (!ready.length) return '';
+    const picked = on.has('cards_back'), withCards = (S.P.collectibles?.categories || []).includes('cards');
+    const boxes = `<ul class="cx-chips">${ready.map(q=>`<li><label class="cx-check"><input type="checkbox" id="cx-cb-${esc(q.team)}" data-cx="cback" data-k="${esc(q.team)}" ${S.cb.has(q.team) ? 'checked' : ''} ${picked || ctx.blocked() ? 'disabled' : ''}><span>${esc(q.name)}<small>${esc((q.cards || []).join(', '))}</small></span></label></li>`).join('')}</ul>`;
+    const ctl = withCards ? `<span class="cx-why">${x('cxZBackNot')}</span>` : picked ? control({id:'rep-cards_back', picked:true, will:'cxRepWill', undo:'cxRepairUndo', data:{v:'cards_back'}})
+      : btn(x(S.cb.size ? 'cxZBackDo' : 'cxZBackPick'), 'cxRepair', {v:'cards_back'}, '', !S.cb.size, 'cx-b-rep-cards_back');
+    return row(`${x('cxZBack')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZBackD')} ${x('cxZBackRisk')}`, ctl, boxes, picked);
   }
   const FL_STATES = ['recorded_found', 'zero', 'unknown', 'missing', 'duplicate'], flState = s => x('cxS_' + (FL_STATES.includes(s) ? s : 'unknown'));
   const flItems = () => (S.C?.collectibles?.categories || []).find(c=>c.key === 'flamingos')?.items;
@@ -467,6 +544,75 @@ window.CompletionTab = ctx => {
   function gangs(C) {
     const left = gangLeft(C), name = Object.fromEntries((C.gangs || []).map(g=>[g.key, g.name]));
     return `${note(x('cxGangsD', {n:money(C.checklist.value), of:money(C.checklist.of)}) + ' ' + x('cxWhyGangs'))}${left.length ? `<p class="cx-note"><b>${x('cxGangsLeft', {n:left.length})}</b></p><div class="cx-table" tabindex="0" role="region" aria-label="${x('cxGangs')}"><table><thead><tr><th>${x('cxGOp')}</th><th>${x('cxGGang')}</th><th>${x('cxFlState')}</th></tr></thead><tbody>${left.map(l=>`<tr><td>${esc(l.label || l.owner || l.id)}${l.hint ? `<small>${esc(l.hint)}</small>` : ''}</td><td>${esc(name[l.gang] || l.gang || '')}</td><td>${esc(phrase(l.state || ''))}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+
+  // ---- 1.2.7: the extras of Save Garage 1.58 to 1.63.1, each a Trial (sgx/storyfixes, heistprep, rangerewards, encounters,
+  // challenges.read_awards, sidemissions, missions). Every one only writes when its part reads the save as needing it
+  const SF_STATES = ['stuck', 'armed', 'done', 'not_reached', 'no_sign', 'unknown'];
+  const onlyExp = () => `<span class="cx-why">${x('cxZOnlyExp')}</span>`;
+  const encName = id => { const k = 'cxZEn_' + id, v = t(k); return v && v !== k ? v : (S.C?.encounters?.families || []).find(f=>f.id === id)?.name || id; };
+  function storyFixes(C) {
+    const D = S.P.storyFixes || {};
+    return rows((C.fixes || []).map(f=>{ const raul = f.key === 'raulCall', st = SF_STATES.includes(f.state) ? f.state : 'unknown', on = !!D[f.key];
+      const ctl = f.canFix ? control({id:'sf-' + f.key, picked:on, will:'cxPicked', undo:'cxSfUndo', add:'cxSf', data:{k:f.key}, label:'cxZSfDo'}) : '';
+      return row(`${raul ? x('cxZSfRaul') : esc(f.name)} ${trial()}`, `${raul ? x('cxZSfRaulD') + ' ' : ''}${x('cxZSf_' + st)}`, ctl, on ? note(x('cxZSfAfter')) : '', on); }).join(''));
+  }
+  const HP_WHY = ['heist_done', 'not_active', 'no_missing_link', 'out_of_step', 'no_towers', 'all_towers'], hpWhy = w => x('cxZHpW_' + (HP_WHY.includes(w) ? w : 'not_active'));
+  function heistPrep(C) {
+    const I = C.intel, T = C.towers, P = S.P.heistPrep || {};
+    const intel = !I ? '' : row(`${x('cxZIntel')} ${trial()}`, `${x('cxZIntelD')} ${I.have || I.why === 'has_intel' ? x('cxZIntelHas') : I.canAdd ? '' : hpWhy(I.why)}`,
+      I.canAdd ? control({id:'hp-intel', picked:!!P.intel, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'intel'}, label:'cxZIntelDo'}) : '', '', !!P.intel);
+    const towers = !T ? '' : row(`${x('cxZTowers', {n:T.count, of:T.of})} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxZTowersD')} ${T.canRaise ? '' : hpWhy(T.why)}`,
+      !T.canRaise ? '' : !ui.exp && !P.towers ? onlyExp() : control({id:'hp-towers', picked:!!P.towers, will:'cxPicked', undo:'cxHpUndo', add:'cxHp', data:{k:'towers'}, label:'cxZTowersDo'}), '', !!P.towers);
+    return rows(intel + towers);
+  }
+  const srWhole = () => !!S.P.activities2?.lines?.includes('shootingranges') && !S.P.activities2.courses && !S.P.activities2.medals;
+  function rangeRewards(C) {
+    const on = !!S.P.rangeRewards, goldAll = C.gold >= C.courses || srWhole();
+    const ctl = !C.missing ? pill(x('cxAllDone'), 'good') : on ? control({id:'rr', picked:true, will:'cxPicked', undo:'cxUndo', data:{f:'rangeRewards'}})
+      : !ui.exp ? onlyExp() : !goldAll ? `<span class="cx-why">${x('cxZRrGold', {n:C.gold, of:C.courses})}</span>` : control({id:'rr', add:'cxRr', data:{}, label:'cxZRrDo', vars:{n:C.missing}, exp:true});
+    return `${note(x('cxZRrD'))}${rows(row(x('cxZRrN', {n:C.given, of:C.total}), '', ctl, `<ul class="cx-chips">${(C.rewards || []).map(r=>`<li class="${r.given ? 'good' : ''}">${esc(r.name || r.id)}${r.given ? ` <small>${x('cxDone')}</small>` : ''}</li>`).join('')}</ul>`, on))}`;
+  }
+  function encounters(C) {
+    const picked = new Set(S.P.encounters?.families || []), o = C.others || {};
+    const one = f => { const on = picked.has(f.id), tested = x(f.tested === 'ps5' ? 'cxZEncP' : 'cxZEncX');
+      const ctl = !f.canReset ? (f.records ? `<span class="cx-why">${x('cxZEncFree')}</span>` : '') : on ? control({id:'enc-' + f.id, picked:true, will:'cxPicked', undo:'cxEncUndo', data:{k:f.id}})
+        : !ui.exp ? onlyExp() : control({id:'enc-' + f.id, add:'cxEnc', data:{k:f.id}, label:'cxZEncDo', exp:true});
+      return row(`${esc(encName(f.id))} ${pill(x('cxExpTag'), 'exp')}`, `${f.records ? x('cxZEncRec', {n:f.records, m:f.never}) : x('cxZEncNone')} ${tested}`, ctl, '', on); };
+    return `${note(x('cxZEncD'))}${rows((C.families || []).map(one).join(''))}${o.families ? note(x('cxZEncOthers', {n:o.families})) : ''}`;
+  }
+  function awards(C) {
+    const on = !!S.P.awards, full = C.done >= C.of;
+    const ctl = full ? pill(x('cxAllDone'), 'good') : on ? control({id:'awards', picked:true, will:'cxPicked', undo:'cxUndo', data:{f:'awards'}}) : !ui.exp ? onlyExp()
+      : control({id:'awards', add:'cxAw', data:{}, label:'cxZAwDo', vars:{n:C.of}, exp:true});
+    return `${warn(`<p>${x('cxTrophy')}</p>`)}${rows(row(`${x('cxZAw')} ${pill(x('cxExpTag'), 'exp')}`, `${x('cxOf', {n:C.done, of:C.of})} · ${x('cxZAwD', {of:C.of})}`, ctl, '', on))}`;
+  }
+  const otOffered = C => (C.tasks || []).filter(q=>q.state === 'offered');
+  function sidemissions(C) {
+    const offered = otOffered(C), picked = new Set(S.P.sidemissions?.tasks || []);
+    const list = !offered.length ? note(x('cxZOtNone')) : !ui.exp ? onlyExp()
+      : `<div class="cx-acts">${btn(x('cxZOtAll', {n:offered.length}), 'cxOtAll', {}, '', picked.size >= offered.length, 'cx-ot-all')}${btn(x('cxNone'), 'cxOtNone', {}, 'quiet', !picked.size, 'cx-ot-none')}</div><ul class="cx-chips">${offered.map(q=>`<li><label class="cx-check"><input type="checkbox" id="cx-ot-${esc(q.id)}" data-cx="ot" data-k="${esc(q.id)}" ${picked.has(q.id) ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${esc(q.title || tv('cxZOtUnnamed', {id:q.id}))}</span></label></li>`).join('')}</ul>`;
+    return `<div class="cx-intro">${note(x('cxZOtD'))}${pill(x('cxExpTag'), 'exp')}</div>${note(x('cxZOtN', {n:offered.length}))}${list}`;
+  }
+  function missions(C) {                                                          // read only: the story, chapter by chapter
+    const next = (C.missions || []).find(m=>m.id === C.upNext);
+    const chapter = c => { const k = 'mi-' + c.n, open = ui.open.has(k), list = (C.missions || []).filter(m=>m.chapter === c.n);
+      return `<div class="cx-sub"><button type="button" class="cx-see" id="cx-mi-${c.n}" data-action="cxFold" data-k="${k}" aria-expanded="${open}">${icon('chevron')}<span>${x('cxZMiCh', {n:c.n})} · ${x('cxZMiOf', {n:c.done, of:c.of})}</span></button>${bar(c.of ? c.done / c.of * 100 : 0)}${open ? `<ul class="cx-chips">${list.map(m=>`<li class="${m.done ? 'good' : ''}">${esc(m.title || m.id)}${m.optional ? ` <small>${x('cxZMiOpt')}</small>` : ''}${m.done ? ` <small>${x('cxDone')}</small>` : ''}</li>`).join('')}</ul>` : ''}</div>`; };
+    return `${note(x('cxZMiD'))}${next ? `<p class="cx-note"><b>${x('cxZMiNext', {m:next.title || next.id})}</b></p>` : ''}${(C.chapters || []).map(chapter).join('')}`;
+  }
+  // Export progress (his progexport.py, 1.60.0): read only, a file to save
+  const exportBox = () => `<section class="cx-export" id="cx-export"><header class="cx-h"><h3>${x('cxZExH')}</h3><p>${x('cxZExD')}</p></header><div class="cx-acts">${btn(x('cxZExCsv'), 'cxExport', {f:'csv'}, '', false, 'cx-ex-csv')}${btn(x('cxZExJson'), 'cxExport', {f:'json'}, 'quiet', false, 'cx-ex-json')}</div>${S.ex ? `<p class="cx-note" role="status" id="cx-ex-st">${esc(S.ex)}</p>` : ''}</section>`;
+  async function exportFile(fmt) {
+    const me = S;
+    let got = null;
+    try { got = ctx.MOCK ? window.SaveDemo.completionExport?.(fmt) : await ctx.request('completion_export', {slot:me.for, format:fmt}); } catch { got = null; }
+    if (S !== me) return;
+    if (!got || typeof got.text !== 'string' || typeof got.name !== 'string') { S.ex = t('cxZExBad'); render(); return; }
+    try {
+      const url = URL.createObjectURL(new Blob([got.text], {type:got.mime || 'text/plain'})), a = document.createElement('a');
+      a.href = url; a.download = got.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    } catch { /* a page without downloads (the self-test): the name is still said */ }
+    S.ex = tv('cxZExDone', {name:got.name}); render();
   }
 
   function pane() {
@@ -496,9 +642,17 @@ window.CompletionTab = ctx => {
       ${part('hoops', 'clock', c=>n(c.scored, c.total), c=>ratio(c.scored, c.total), !!P.hoops, hoops)}
       ${part('vehicles', 'car', c=>n(c.checklist.value, c.checklist.of), c=>ratio(c.checklist.value, c.checklist.of), !!P.vehicles, vehicles)}
       ${part('collectibles', 'search', c=>n(sum(collCats(c), 'found'), sum(collCats(c), 'entries')), c=>ratio(sum(collCats(c), 'found'), sum(collCats(c), 'entries')), !!P.collectibles, collectibles)}</div>
+      ${h('cxZFixH', '', 'cxZFixD')}<div class="cx-folds">
+      ${part('storyFixes', 'alert', c=>x((c.fixes || []).some(f=>f.canFix) ? 'cxZSfOk' : 'cxZSfNo'), null, !!P.storyFixes, storyFixes)}
+      ${part('heistPrep', 'money', c=>x('cxZTowers', {n:c.towers?.count ?? 0, of:c.towers?.of ?? 3}), null, !!P.heistPrep, heistPrep)}
+      ${part('rangeRewards', 'star', c=>x('cxZRrN', {n:c.given, of:c.total}), c=>ratio(c.given, c.total), !!P.rangeRewards, rangeRewards)}
+      ${part('encounters', 'users', c=>n((c.families || []).filter(f=>!f.canReset).length, (c.families || []).length), null, !!P.encounters, encounters)}
+      ${part('awards', 'sparkle', c=>n(c.done, c.of), c=>ratio(c.done, c.of), !!P.awards, awards)}
+      ${part('sidemissions', 'check', c=>x('cxZOtN', {n:otOffered(c).length}), null, !!P.sidemissions, sidemissions)}</div>
       ${h('cxLeftH')}<div class="cx-folds">
+      ${part('missions', 'map', c=>n((c.chapters || []).reduce((s, q)=>s + q.done, 0), (c.chapters || []).reduce((s, q)=>s + q.of, 0)), c=>c.percent ?? 0, false, missions, false)}
       ${part('tasks', 'check', c=>n(c.checklist.value, c.checklist.of), c=>ratio(c.checklist.value, c.checklist.of), false, tasks, false)}
-      ${part('gangs', 'users', c=>n(c.checklist.value, c.checklist.of), c=>ratio(c.checklist.value, c.checklist.of), false, gangs, false)}</div></div>`;
+      ${part('gangs', 'users', c=>n(c.checklist.value, c.checklist.of), c=>ratio(c.checklist.value, c.checklist.of), false, gangs, false)}</div>${exportBox()}</div>`;
   }
 
   // ---- clicks, ticks and typing (app.js passes them on); true = it was for this tab
@@ -508,21 +662,23 @@ window.CompletionTab = ctx => {
     cxFilter(d) { ui.line[d.k] = d.v || ''; render(); },
     cxCheatF(d) { ui.cf = d.v || ''; render(); },
     cxAll() { pickEverything(ui.exp); commit(); },
-    cxClear() { S.P = {}; S.card = null; commit(); },
+    cxClear() { S.P = {}; S.card = null; S.tk = new Set(); S.cb = new Set(); commit(); },
     cxLine(d) { const on = !linePicked(d.k); if (on && d.k === 'stunts' && !openStunts().length) setStunts(S.again?.stunts?.choice?.groups || []); else setLine(d.k, on); commit(); },
     cxCat(d) { const on = d.v === 'on'; for (const l of lines().filter(l=>catOf(l) === d.k)) if (on ? safe(l) : linePicked(l.key)) setLine(l.key, on); commit(); },
-    cxStunt(d) { const cur = new Set(S.P.stunts?.groups || []); for (const g of d.g === 'all' ? openStunts() : [d.g]) cur.add(g); setStunts([...cur]); commit(); },
+    cxStunt(d) { const cur = new Set(S.P.stunts?.groups || []); for (const g of d.g === 'all' ? openStunts() : [d.g]) { cur.add(g); S.tk.delete(g); } setStunts([...cur]); commit(); },
     cxStuntUndo(d) { setStunts((S.P.stunts?.groups || []).filter(g=>g !== d.g)); commit(); },
+    cxTick(d) { if (STUNT_TICK[d.g]) pickTick(d.g, true); commit(); },                  // 1.2.7: the map's tick, and Apply again
+    cxTickUndo(d) { if (STUNT_TICK[d.g]) pickTick(d.g, false); commit(); },
     cxAdd(d) {
       if (d.f === 'compendium') pickComp(d.v, true);
       else if (d.f === 'vehicles') S.P.vehicles = {count:d.v === 'all' ? 'all' : 'min'};
-      else if (d.f === 'challenges') S.P.challenges = {categories:d.v === 'all' ? 'all' : [...new Set([...chalPicked(), d.v])]};
+      else if (d.f === 'challenges') setChal(d.v === 'all' ? 'all' : [...new Set([...chalPicked(), d.v])]);
       else if (FEAT_ALL[d.f]) pickFeat(d.f, true);
       commit();
     },
     cxUndo(d) {
       if (d.f === 'compendium') pickComp(d.v, false);
-      else if (d.f === 'challenges') { const left = chalPicked().filter(k=>k !== d.v); if (left.length) S.P.challenges = {categories:left}; else delete S.P.challenges; }
+      else if (d.f === 'challenges') setChal(chalPicked().filter(k=>k !== d.v));
       else delete S.P[d.f];
       commit();
     },
@@ -543,7 +699,19 @@ window.CompletionTab = ctx => {
     cxRepairUndo(d) { pickRepair(d.v, false); commit(); },
     cxCheats() { S.P.cheats = S.P.cheats?.story_flag ? {cheats:'all', story_flag:true} : {cheats:'all'}; commit(); },
     cxCheatsUndo() { if (S.P.cheats?.story_flag) S.P.cheats = {cheats:[], story_flag:true}; else delete S.P.cheats; commit(); },
-    cxUndoPart(d) { delete S.P[d.f]; commit(); },
+    cxUndoPart(d) { delete S.P[d.f]; if (d.f === 'stunts') S.tk = new Set(); commit(); },
+    // 1.2.7: the extras
+    cxSf(d) { S.P.storyFixes = {...(S.P.storyFixes || {}), [d.k]:true}; commit(); },
+    cxSfUndo(d) { const sf = {...(S.P.storyFixes || {})}; delete sf[d.k]; if (Object.keys(sf).length) S.P.storyFixes = sf; else delete S.P.storyFixes; commit(); },
+    cxHp(d) { S.P.heistPrep = {...(S.P.heistPrep || {}), ...(d.k === 'towers' ? {towers:3} : {intel:true})}; commit(); },
+    cxHpUndo(d) { const hp = {...(S.P.heistPrep || {})}; delete hp[d.k === 'towers' ? 'towers' : 'intel']; if (Object.keys(hp).length) S.P.heistPrep = hp; else delete S.P.heistPrep; commit(); },
+    cxRr() { S.P.rangeRewards = {experimental:true, give:'all'}; commit(); },
+    cxEnc(d) { S.P.encounters = {experimental:true, families:[...new Set([...(S.P.encounters?.families || []), d.k])]}; commit(); },
+    cxEncUndo(d) { const f = (S.P.encounters?.families || []).filter(k=>k !== d.k); if (f.length) S.P.encounters = {experimental:true, families:f}; else delete S.P.encounters; commit(); },
+    cxAw() { S.P.awards = {awards:'all'}; commit(); },
+    cxOtAll() { const ids = otOffered(S.C.sidemissions || {}).map(q=>q.id); if (ids.length) S.P.sidemissions = {experimental:true, tasks:ids}; commit(); },
+    cxOtNone() { delete S.P.sidemissions; commit(); },
+    cxExport(d) { void exportFile(d.f === 'json' ? 'json' : 'csv'); },
   };
   const FREE = new Set(['cxFold', 'cxFilter', 'cxCheatF']);                          // looking around needs no connection
   function click(action, el) {
@@ -563,6 +731,10 @@ window.CompletionTab = ctx => {
     else if (what === 'mode') { if (S.P.missedEvents?.[d.k]) S.P.missedEvents[d.k] = d.v === 'delivered' ? 'delivered' : 'read'; }
     else if (what === 'sr') { const on = srPicked(); if (el.checked) on.add(d.k); else on.delete(d.k); pickCourses([...on]); }
     else if (what === 'give' || what === 'who') { const o = cardOpt(); if (what === 'give') o.give = el.checked; else o.who = el.value === 'jason' ? 'jason' : 'lucia'; if (S.P.collectibles) setColl(S.P.collectibles.categories); }
+    else if (what === 'sets') { cardOpt().sets = el.checked; if (S.P.collectibles) setColl(S.P.collectibles.categories); }   // 1.2.7 CARD SETS
+    else if (what === 'cback') { if (el.checked) S.cb.add(d.k); else S.cb.delete(d.k); }                              // 1.2.7 CARDS BACK
+    else if (what === 'chal') { const one = new Set(chalOne()); if (el.checked) one.add(d.k); else one.delete(d.k); setChal(S.P.challenges?.categories || [], [...one]); }
+    else if (what === 'ot') { const ids = new Set(S.P.sidemissions?.tasks || []); if (el.checked) ids.add(d.k); else ids.delete(d.k); if (ids.size) S.P.sidemissions = {experimental:true, tasks:[...ids]}; else delete S.P.sidemissions; }
     commit();
     return true;
   }

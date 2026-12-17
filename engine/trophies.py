@@ -237,7 +237,8 @@ def _writers(m):
     return {
         'cunning_stunts': (lambda b: m.stunts.apply(b, {'groups': 'all', 'challenges': False, 'basePar': False,
                                                         'fillRecords': False}), (stats, m.disc.SEC)),
-        'the_shootist': (m.gold.apply, (stats,)),
+        # 1.2.7: the golds also bring the courses' records and the range cheats (engine/neon_medals.py _records)
+        'the_shootist': (m.gold.apply, (stats, chal, m.act.POOLS) + unlocks),
         'top_fun': (line('drones'), activity),
         'earn_cash_not_kudos': (line('races'), activity),
         'stick_fiddler': (lambda b: _stick(m, b), (stats,)),

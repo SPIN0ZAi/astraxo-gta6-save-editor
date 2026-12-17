@@ -35,6 +35,7 @@ def _base():
 MAX = 64                                            # parts in one list; the biggest look has 6
 NOT_FOREIGN = re.compile(r'^(chassis|rims(_front|_rear)?$|paint\d|manufacturer_paint|plate_|tracker$|wear|dirt$)')
 NEVER = re.compile(r'^(paint\d|tracker$|rims$)')    # not even a car's own: t, r and the tracker switch do these
+COLOUR = re.compile(r'^paint[123]_colour$')         # but a factory colour of the model may (wraps.factory_colour)
 SHELLS = ('bodyshell', 'heli_body')
 OWN_ONLY = ('boat', 'bicycle')
 AIR = ('plane', 'helicopter')                        # only what its builds have (neon_vehicles.air_foreign): the Car Studio's own lists
@@ -74,6 +75,11 @@ def load():
     more = [(cp['slots'][s]['suffix'], ws) for s, ws in cp['members'].items()] \
         + [((cp['slots'].get(s) or {}).get('suffix'), ws) for o in rd['mods'].values() for s, ws in o.items()] \
         + [('rims', rd['rims'])] + [('livery', ws) for ws in rd['liveries'].values()]
+    # 1.2.7 (crash study 3a): Save Garage's shared lists (sgx garagemods.LOOSE, by NotHGM) name the place of words no list of
+    # ours has: 478 liveries (1,785 of 8,873 real records hold one: Ganado, Cheetah2, Penumbra FF ...). Without a place a
+    # new paint job was put next to the old one: two liveries in one slot
+    from sgx import garagemods as gm
+    more += [(slot, gm.words(v)) for slot, v in sorted(gm.LOOSE.items())]
     for s, ws in more:
         for w in ws if s and cars else ():
             home.setdefault(w & 0xffffffff, s)
@@ -86,9 +92,76 @@ def place_of(word):
     return load()['home'].get(word & 0xffffffff)
 
 
+def _json(name):
+    """engine/neon/<name> when it is there and reads, else None (files other helpers make: the editor works without them)."""
+    try:
+        with open(os.path.join(_base(), 'neon', name), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+@functools.lru_cache(maxsize=1)
+def base_models():
+    """{variant model hash: base model hash}: a body variant the game keeps as a model of its own (the GTA+ Elegy 88093e1b, car_parts
+    'extra') has its base model's lists (2026-12-16: its own rear rims were refused on 18 cars)."""
+    import neon_vehicles as nv
+    return {h: nv.joaat(v['base']) for h, v in car_parts.load(nv._base())['extra'].items()}
+
+
+def base_model(model):
+    return base_models().get(model, model)
+
+
+@functools.lru_cache(maxsize=1)
+def more():
+    """engine/neon/car_own_more.json {model hash: {place: [word]}} (2026-12-16: own words our lists miss, made by another tool), as
+    {model: {place: frozenset(word)}}; {} without it. Only places and words we know are taken."""
+    d, home, out = _json('car_own_more.json'), load()['home'], {}
+    for h, o in (d.items() if isinstance(d, dict) else ()):
+        if not (isinstance(h, str) and re.fullmatch(r'[0-9a-f]{8}', h) and isinstance(o, dict)):
+            continue
+        for s, ws in o.items():
+            got = frozenset(int(w, 16) for w in ws if isinstance(w, str) and re.fullmatch(r'[0-9a-f]{8}', w)) if isinstance(ws, list) else frozenset()
+            if got:
+                out.setdefault(int(h, 16), {})[s] = got
+    return out
+
+
 def own(model, word):
-    """True when `word` is an option of the model's own lists."""
-    return word in load()['cars'].get(model, {}).get(place_of(word), ())
+    """True when `word` is an option of the model's own lists (a body variant: of its base model's; car_own_more.json too)."""
+    m, s = base_model(model), place_of(word)
+    return word in load()['cars'].get(m, {}).get(s, ()) or word in more().get(m, {}).get(s, ())
+
+
+@functools.lru_cache(maxsize=1)
+def _handling_places():
+    return frozenset(k['s'] for k in (raw() or {}).get('handling', {}).values())
+
+
+@functools.lru_cache(maxsize=1)
+def places_of():
+    """engine/neon/car_places.json {model hash: [place]} (which places a model really has, made by another tool), or {}."""
+    d = _json('car_places.json')
+    return {int(h, 16): frozenset(p for p in ps if isinstance(p, str)) for h, ps in (d.items() if isinstance(d, dict) else ())
+            if isinstance(h, str) and re.fullmatch(r'[0-9a-f]{8}', h) and isinstance(ps, list)}
+
+
+@functools.lru_cache(maxsize=1)
+def kept():
+    """engine/neon/car_kept.json: (model, part) pairs real saves show the game kept on a car of that model after it took the car
+    out (tools/car_kept_data.py from the save study's seen_kept.json): never refused."""
+    d = _json('car_kept.json') or {}
+    return frozenset((int(h, 16), w) for h, ws in (d.get('kept') or {}).items() if isinstance(ws, str) for w in _words(ws))
+
+
+def has_place(model, place, word=None):
+    """True when a car of this model has the place: one of its own lists, a handling setting every car takes, car_own_more.json,
+    car_places.json, or the game kept that very part on such a car."""
+    m = base_model(model)
+    if place in load()['cars'].get(m, {}) or place in _handling_places() or place in more().get(m, {}) or place in places_of().get(m, ()):
+        return True
+    return word is not None and ((model, word) in kept() or (m, word) in kept())
 
 
 def parse(text):
@@ -106,30 +179,110 @@ def _bike_words():
     return frozenset(w for h in bikes for ws in load()['cars'].get(h, {}).values() for w in ws), frozenset(bikes)
 
 
+MAX_WORDS = 211                                     # the longest part list the game ever wrote (629 saves on the owner's PC)
+NEVER_FOREIGN = re.compile(r'^(bodyshell|heli_body|turret|chassis\w*)$')      # another model's body, never (crash study 3c)
+# 2026-12-16 (join, review of cars-fit item 2): the police kit is a set of WORDS (Save Garage's POLICE_MARKERS and ROOF_BARS,
+# sgx garagepolice, by NotHGM), not places; 5d95d924 and e98f6ca0 are two of them (places 3b15e7e2 and 6bb95519). One rule with
+# neon_vehicles._police_kept (crash study 3b): another model's kit word never goes on; a car that holds a kit word keeps it, and
+# that place takes no other word; plan() never takes a kit word off.
+
+
+@functools.lru_cache(maxsize=1)
+def police_kit():
+    """{kit word: its place} of Save Garage's police markers and roof light bars."""
+    from sgx import garagepolice as gp
+    return {w & 0xffffffff: place_of(w & 0xffffffff) for w in list(gp.POLICE_MARKERS) + [w for w, _ in gp.ROOF_BARS]}
+
+
+def _kit_held(parts, place, word=None):
+    """True when `parts` hold a police kit word in `place` (other than `word`)."""
+    kit = police_kit()
+    return any(kit.get(p & 0xffffffff) == place and (p & 0xffffffff) != word for p in parts)
+
+
+STANCE = re.compile(r'^(wheel_\w+|suspension(_front|_rear)?)$')
+# what the game did after driving with another car's part there (save study: dropped 2 of 2, 1 of 1, 1 of 1); the page says so
+DROPS = {'46268fee': 'stickers', 'cargo': 'cargo', 'roof_attachments': 'roofbox'}
+
+
+@functools.lru_cache(maxsize=1)
+def proven_places():
+    """Places a part of another model may go to (2026-12-16, the crash study): Save Garage's 26 (garagepartswap.SLOTS), every
+    place where the game kept a part no data set gives the model after taking the car out (car_kept.json foreign_spawned), the
+    handling settings and the stance words."""
+    out = set(garagepartswap.SLOTS) | set(_handling_places())
+    d = _json('car_kept.json') or {}
+    out |= {place_of(w) for ws in (d.get('foreign_spawned') or {}).values() if isinstance(ws, str) for w in _words(ws)} - {None}
+    out |= {s for s in load()['home'].values() if STANCE.match(s)}
+    return frozenset(out)
+
+
+@functools.lru_cache(maxsize=4096)
+def _family(model, place, word):
+    """The word belongs to this model's family: a model that lists it lists one of this model's own words of that place too."""
+    cars, mine = load()['cars'], set(load()['cars'].get(base_model(model), {}).get(place, ()))
+    return bool(mine) and any(word in o.get(place, ()) and mine & set(o.get(place, ())) for h, o in cars.items() if h != base_model(model))
+
+
 def may(model, kind, word, parts=(), factory=()):
     """None when `word` may go on a car of this model and kind (catalog class), else why not: 'unknown', 'own_only', 'bike',
-    'never', 'not_foreign', 'shell'."""
+    'never', 'not_foreign', 'no_place' (the model has no such place), 'police_kit', 'too_many', 'shell'."""
     s = place_of(word)
     if s is None:
         return 'unknown'
     if NEVER.match(s):
-        return 'never'
+        import wraps                                # 2026-12-16 Wraps & stickers (Trial): a body colour of the game's common
+        if not wraps.known_colour(model, word):     # colours (wraps.json, cmn_paint1_colour_...) may go on; an aircraft only
+            return 'never'                          # keeps its own build's
+        return None if word in factory or kind not in AIR else 'own_only'
     if word in factory:
         return None
     if kind in AIR:
         return 'own_only'
+    if _kit_held(parts, s, word):
+        return 'police_kit'                         # the car holds a police kit word there: it stays (even for an own word)
     if own(model, word):
         return None
     if kind in OWN_ONLY:
         return 'own_only'
-    if NOT_FOREIGN.match(s):
+    if NOT_FOREIGN.match(s) or NEVER_FOREIGN.match(s):
         return 'not_foreign'
+    if word in police_kit():
+        return 'police_kit'                         # another model's police light bar or marker: own only
     if s in SHELLS and any(place_of(p) in SHELLS for p in parts):
         return 'shell'
     words, bikes = _bike_words()
     if (model in bikes) != (word in words) and (model in bikes or not _car_word(word)):
         return 'bike'
+    if s not in proven_places() and (model, word) not in kept() and not _family(model, s, word):
+        return 'own_only'                           # 2026-12-16: a place nobody proved for parts of other models, outside the family
+    if _shape(s, word) and not has_place(model, s, word):
+        return 'no_place'                           # 2026-12-16: a body part where this model has no such place (Save Garage: no_slot)
+    if parts and len([p for p in parts if place_of(p) != s]) + 1 > MAX_WORDS:
+        return 'too_many'
     return None
+
+
+WHEELISH = re.compile(r'^(rims|tyres|brakediscs|calipers|lights_rims)(_front|_rear)?$')
+
+
+@functools.lru_cache(maxsize=1)
+def _draws():
+    return frozenset(_words((raw() or {}).get('draws') or ''))
+
+
+@functools.lru_cache(maxsize=1)
+def shape_places():
+    """Places where any word has a 3D shape (the plan: decided per place, not per word: 8,073 words of these places have no file)."""
+    d = _draws()
+    return frozenset(s for s in {*load()['home'].values()} if any(w in d for o in load()['cars'].values() for w in o.get(s, ())))
+
+
+def _shape(place, word=None):
+    """A place of shapes on the body, not a setting and not a wheel part: only there the model must have the place. Settings
+    (camber, spacing, engine ...) and wheel parts are judged by their own rules: the game kept a wheel_camber_front of another list on
+    a Carbonizzare after spawning it (save study, 2026-12-15)."""
+    return place in shape_places() and not WHEELISH.match(place) and place not in _handling_places()
 
 
 @functools.lru_cache(maxsize=1)
@@ -144,9 +297,12 @@ def _car_word(word):
 
 
 def _clash(a, b):
-    """Two places that set the same thing on the same axle: wheel_camber with wheel_camber_front (not _front with _rear)."""
+    """Two places that set the same thing on the same axle: wheel_camber with wheel_camber_front (not _front with _rear), and
+    (2026-12-16, Stance) the height for both axles with the height of one: no build of the game has both, and how the game
+    would add them is not known."""
     x, y = AXLE.match(a), AXLE.match(b)
-    return bool(x and y and x.group(1) == y.group(1) and a != b and (x.group(2) is None or y.group(2) is None) and a in FIT and b in FIT)
+    return bool(x and y and x.group(1) == y.group(1) and a != b and (x.group(2) is None or y.group(2) is None)
+                and ((a in FIT and b in FIT) or x.group(1) == 'suspension'))
 
 
 def plan(parts, model, kind, put=(), off=(), finish=None, factory=()):
@@ -166,12 +322,15 @@ def plan(parts, model, kind, put=(), off=(), finish=None, factory=()):
         s = home.get(w)
         if s is None:
             raise ValueError('unknown')
-        if NEVER.match(s) or s in places:
-            raise ValueError('never' if NEVER.match(s) else 'same_place')
+        never = NEVER.match(s) and not COLOUR.match(s)  # (a body colour may come off again: Wraps & stickers, Trial)
+        if never or s in places:
+            raise ValueError('never' if never else 'same_place')
         if w not in out:
             raise ValueError('not_on_car')
         if w == build.get(s):
             raise ValueError('factory')
+        if w in police_kit():
+            raise ValueError('police_kit')          # a police car keeps its kit (crash study 3b)
         i = out.index(w)
         out[i:i + 1] = [build[s]] if s in build and build[s] not in out else []
     for w, s in zip(put, places):
@@ -183,9 +342,13 @@ def plan(parts, model, kind, put=(), off=(), finish=None, factory=()):
         if w in out and sum(home.get(p) == s for p in out) == 1:
             continue                                # (the '24 Schutzen has two stitching words, one car of the game in 11,130: one for both)
         old = [i for i, p in enumerate(out) if home.get(p) == s or (home.get(p) and _clash(home[p], s) and not own(model, p))]
+        if any(out[i] in police_kit() and out[i] != w for i in old):
+            raise ValueError('police_kit')          # a police car keeps its kit (crash study 3b)
         here = old[0] if old else len(out)
         out = [p for i, p in enumerate(out) if i not in old]
         out.insert(min(here, len(out)), w)
+    if len(out) > MAX_WORDS and len(out) > len(parts):
+        raise ValueError('too_many')
     what = {}
     if put:
         what['on'] = len(put)
@@ -280,11 +443,51 @@ def _page():
     for w, s in load()['ours'].items():
         ours.setdefault(s, []).append('%08x' % w)
     cp = car_parts.load(nv._base())
-    offer = nv.catalog_data()['offer'].values()
-    return json.dumps(dict({k: v for k, v in d.items()}, ok=True, ours={s: ''.join(v) for s, v in ours.items()},
-                           ids={m['id']: ['%08x' % m['hash'], nv.body_kind(m)] for m in offer}, bikes=['%08x' % h for h in sorted(_bike_words()[1])],
+    cat = nv.catalog_data()
+    ids = {m['id']: ['%08x' % m['hash'], nv.body_kind(m)] for m in cat['offer'].values()}
+    # 1.2.7: the cars the catalog lists beside the offer, as a save has them (neon_vehicles._extra_entry: the Elegy's widebody;
+    # _held_entries: a Boxville kept for no_wheels), so the page opens every owned car the old Car Studio opened
+    for h, v in cp['extra'].items():
+        base = cat['by_id'].get(v['base'])
+        if base is not None:
+            ids.setdefault(v['id'], ['%08x' % h, nv.body_kind(base)])
+    for i, m in cat['held'].items():
+        ids.setdefault(i, ['%08x' % m['hash'], nv.body_kind(m)])
+    fit = _fit_page(d)
+    return json.dumps(dict({k: v for k, v in d.items()}, ok=True, ours={s: ''.join(v) for s, v in ours.items()}, **fit,
+                           ids=ids, bikes=['%08x' % h for h in sorted(_bike_words()[1])],
                            places={k: v['suffix'] for k, v in cp['slots'].items() if v['suffix']}, finishes=fin, mounts={k: ''.join(v) for k, v in mounts.items()},
                            bones={'%08x' % h: x for h, x in garagepartswap.SKELETON.items()}), ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def _fit_page(d):
+    """2026-12-16 (fit check, Trial): what the page's ui/carfit.js needs: geo (engine/neon/car_geometry.json: joints, place boxes and
+    ground of the measured cars, the measured verdicts, the limits), more (car_own_more.json), placesOf (car_places.json), kept
+    (car_kept.json), base (body variants), handlingPlaces, bonehash (the mount points' joint hashes by number), and from
+    car_names.json: xnames (a name where the game has none), dmg (damaged parts) and made (the model a part was made for)."""
+    hx = lambda h: '%08x' % h
+    out = {'geo': _json('car_geometry.json'), 'more': {hx(h): {s: ''.join(hx(w) for w in sorted(ws)) for s, ws in o.items()} for h, o in more().items()},
+           'placesOf': {hx(h): sorted(ps) for h, ps in places_of().items()}, 'base': {hx(a): hx(b) for a, b in base_models().items()},
+           'handlingPlaces': sorted(_handling_places()), 'bonehash': [hx(b) for b in garagepartswap.BONES], 'kept': {},
+           'shapePlaces': sorted(s for s in shape_places() if not WHEELISH.match(s) and s not in _handling_places()), 'drops': DROPS,
+           'maxWords': MAX_WORDS, 'proven': sorted(proven_places()), 'neverForeign': NEVER_FOREIGN.pattern, 'policeKit': {'%08x' % w: s for w, s in police_kit().items() if s}}
+    for h, w in sorted(kept()):
+        out['kept'][hx(h)] = out['kept'].get(hx(h), '') + hx(w)
+    names = _json('car_names.json')
+    xn, dmg, made = {}, [], {}
+    if isinstance(names, dict):
+        have, draws = d.get('names') or {}, set(re.findall('.{8}', d.get('draws') or ''))
+        for w, x in names.items():
+            if not (isinstance(w, str) and re.fullmatch(r'[0-9a-f]{8}', w) and isinstance(x, dict)):
+                continue
+            if isinstance(x.get('n'), str) and x['n'] and w not in have:
+                xn[w] = x['n'][:80]
+            if x.get('k') == 'dmg':
+                dmg.append(w)
+            if w in draws and isinstance(x.get('m'), str) and re.fullmatch(r'[0-9a-f]{8}', x['m']):
+                made[w] = x['m']
+    out.update(xnames=xn, dmg=''.join(sorted(dmg)), made=made)
+    return out
 
 
 def page():

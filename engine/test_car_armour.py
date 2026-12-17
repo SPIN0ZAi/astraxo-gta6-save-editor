@@ -2,8 +2,9 @@ r"""2026-12-14 Bulletproof cars and the aircraft check (1.1.0, both Trials). A p
 when every check passes. No network, no PS5; the saves (engine/testdata/vehicles, and the owner's decrypted ones when this
 PC has them) are only read, every edit stays in memory.
 
-  A levels    car_armour.put on every road car of the catalog: level 1 has glass, tyres and body 03, level 2 all five, each
-              word once, every other word where it was; level 0 gives the factory's list back, word for word; again: no change
+  A levels    car_armour.put on every road car of the catalog: level 1 has glass, tyres and body 03, level 2 the same since
+              1.2.7 (one word per place: the game kept only one on 3 of 3 PS5 cars), each word once, every other word where
+              it was; level 0 gives the factory's list back, word for word; again: no change
   B picks     '<id>|b=1' and '|b=2' on a new car, with a plate, rims and a whole look beside it; refused: another value, 0 on
               a new car, a bike, a boat, an aircraft, a tank, an armour list of no known shape
   C new car   written through money.patch: the record holds exactly the list, the car has its own row
@@ -87,12 +88,16 @@ for i in can:
     one, two = ca.put(p, 1, p), ca.put(p, 2, p)
     r1, r2 = ca.read(one), ca.read(two)
     rest = [x for x in p if x not in ca.WORDS]
-    if not (r1['glass'] and r1['tyres'] and r1['body'] and r1['ok'] and r1['level'] == 1 and r2['level'] == 2 and r2['ok']
+    if not (r1['glass'] and r1['tyres'] and r1['body'] and r1['ok'] and r1['level'] == 1 and two == one and r2['ok']
             and not set(two) & set(ca.LOW) and [x for x in one if x not in ca.WORDS] == rest == [x for x in two if x not in ca.WORDS]
-            and len(ca.words(two)) == 5 and ca.put(one, 0, p) == p == ca.put(two, 0, p) == ca.put(p, 0, p)
+            and len(ca.words(two)) == 3 and not nv.places_twice(two, p) and ca.put(one, 0, p) == p == ca.put(two, 0, p) == ca.put(p, 0, p)
             and ca.put(two, 1, p) == one and ca.put(one, 2, p) == ca.put(two, 2, p) == two and ca.put(one, 1, p) == one):
         wrong.append(i)
-check(len(can) > 340 and not wrong, 'A %d road cars: both levels, and back to the factory list word for word' % len(can), wrong[:5])
+check(len(can) > 340 and not wrong, 'A %d road cars: both levels (level 2 = level 1 since 1.2.7: one word per place), and back to '
+      'the factory list word for word' % len(can), wrong[:5])
+_five = ca.put(list(ca.MAX), 2, [])
+check(_five == [ca.GLASS, ca.TYRES[0], ca.BODY[0]] and ca.read(list(ca.MAX))['level'] == 2 and not nv.places_twice(_five),
+      'A a car with all five (written before 1.2.7) keeps one word per place when set again; read() still calls it level 2', _five)
 fac = {i: ca.words(OFF[i]['build']['parts']) for i in can if ca.words(OFF[i]['build']['parts'])}
 check({'windsor2', 'landstalker2', 'patriot3', 'ridgway'} <= set(fac) and all(not ca.read(OFF[i]['build']['parts'])['body'] for i in fac),
       'A the %d builds with factory armour: none has the body grade that stops bullets' % len(fac), fac)
@@ -106,7 +111,8 @@ e = nv.pick_entry(car + '|b=1')
 check(e['build']['parts'] == ca.put(stock, 1, stock) and e['custom'] == {'armour': '1'} and nv.trial(e), 'B a new bulletproof car: the parts, and a Trial', e and e['custom'])
 rim = next(h for h, r in nv.rims_data()['rims'].items() if not nv._is_cover(r) and h not in stock)
 e = nv.pick_entry('%s|r=%08x|p=AB12CD34|b=2' % (car, rim))
-check(e is not None and rim in e['build']['parts'] and ca.read(e['build']['parts'])['level'] == 2 and e['custom'].get('plate'), 'B with rims and a plate beside it', e and e['custom'])
+check(e is not None and rim in e['build']['parts'] and ca.read(e['build']['parts'])['level'] == 1 and len(ca.words(e['build']['parts'])) == 3
+      and e['custom'].get('plate'), 'B with rims and a plate beside it (b=2: one word per place since 1.2.7)', e and e['custom'])
 e = nv.pick_entry('%s|x=%s|b=1' % (car, nv.look_hex(stock)))
 check(e is not None and e['build']['parts'] == ca.put(stock, 1, stock) and e['custom'] == {'look': True, 'armour': '1'}, 'B with a whole look (share code, saved look) beside it')
 none = [i for i in ('sanchez', 'bmx', 'lazer', 'buzzard', 'rhino', 'apc', 'mobilityscooter') if i in OFF]
@@ -142,7 +148,7 @@ for p in SAVES:
         two, _ = nv.tune_cars(one, [k + '|b=2'])
         off, _ = nv.tune_cars(two, [k + '|b=0'])
         a = state(one)
-        good = ca.read(parts_of(one, rec['key']))['level'] == 1 and ca.read(parts_of(two, rec['key']))['level'] == 2 and log['cars'][0]['armour'] == 1
+        good = ca.read(parts_of(one, rec['key']))['level'] == 1 and parts_of(two, rec['key']) == parts_of(one, rec['key']) and log['cars'][0]['armour'] == 1
         good = good and [x for x in parts_of(one, rec['key']) if x & M32 not in ca.WORDS] == [x for x in nv._parts_of(rec['blob']) if x & M32 not in ca.WORDS]
         good = good and all(x['blob'] == y['blob'] for x, y in zip(st['recs'], a['recs']) if x['key'] != rec['key'])
         good = good and nv._sections(one)[1][i_inv] == secs[i_inv] and all(x == y for n, (x, y) in enumerate(zip(secs, nv._sections(one)[1])) if n != i_veh)
@@ -155,7 +161,8 @@ for p in SAVES:
         pol = dict(phone=True, phone_trials=True)
         allk = ['%08x|b=2' % r['key'] for r, _, _ in mine]
         out, _ = nv.tune_cars(b, allk)
-        check(all(ca.read(parts_of(out, r['key']))['level'] == 2 for r, _, _ in mine), 'D %s: all of them in one edit' % name)
+        check(all(ca.read(parts_of(out, r['key']))['level'] == 1 and not nv.places_twice(parts_of(out, r['key']), nv._parts_of(r['blob']))
+                  for r, _, _ in mine), 'D %s: all of them in one edit (one word per place)' % name)
         wide += sum(nv._version_of(r, None) is None for r, _, _ in mine)      # the Elegy's widebody (review 2: its tab was there, Prepare refused)
         rep = {q['id'] for q in sd.scan(out)['problems']} - {q['id'] for q in sd.scan(b)['problems']}
         check(not rep, 'D %s: Save Doctor finds nothing new' % name, rep)
@@ -260,7 +267,7 @@ for p in SAVES:
         out, _ = nv.tune_cars(b, [k + '|b=2'])
         after = sharecodes.read(sharecodes.car_code(out, k)['code'])
         done += 1
-        if not (after.get('pick') and ca.read(nv.look_parts(after['parts']))['level'] == 2 and nv.pick_entry(after['pick']) is not None):
+        if not (after.get('pick') and ca.read(nv.look_parts(after['parts']))['level'] == 1 and nv.pick_entry(after['pick']) is not None):
             check(False, 'E the share code of a bulletproof %s keeps its pick' % m['id'], (after.get('pickWhy'), after.get('partsCheck')))
 check(done >= 5, 'E %d bulletproof cars went through a share code with their armour' % done, done)
 

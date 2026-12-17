@@ -348,7 +348,13 @@ def case_swap():
     # reached the page as ' XC 223', and Keep sent 'XC 223' (written 'XC   223'). The record is made in memory: a tune gives
     # a car that plate
     lead = ' XC 223 '
-    o3, _ = nv.tune_cars(b, ['%s|p=%s' % (cars[1]['k'], lead)])
+    # 1.2.7: a typed plate whose last place is blank is refused (plate_blank_end), so the record gets it in memory here
+    check(code(nv.tune_cars, b, ['%s|p=%s' % (cars[1]['k'], lead)]) == 'plate_blank_end', 'W 6: typing such a plate onto another car is refused (1.2.7)')
+    _, s3, _, _, _, i3, v3 = nv._sections(b)
+    st3, k3 = nv._state(s3[i3], s3[v3]), int(cars[1]['k'], 16)
+    r3 = st3['by_key'][k3]
+    s3[v3] = s3[v3].replace(nv._record_text(k3, r3['blob']), nv._record_text(k3, nv._retuned(r3['blob'], nv._parts_of(r3['blob']), lead.encode())))
+    o3 = money._rebuild(*[money._load(b)[i] for i in (3, 0)], s3, *[money._load(b)[i] for i in (2, 4)])
     c3 = next(x for x in nv.my_cars(state(o3)) if x['g'] == cars[1]['g'])
     o4, _ = edit(o3, ['aleutian|p=' + c3['plate8']], [c3['g']])
     s4 = state(o4)
@@ -525,7 +531,11 @@ def case_looks():
           and nv._version_of(recq([p for p in ch if p not in set(q12['build']['parts']) - set(q1['build']['parts'])]), 0) is None,
           'L 5: a police Coquette D10 of configuration 12 on another wheel is that configuration, configuration 1 the same; without 12\'s own words, none')
     crash = {i for i, x in I.items() if x.get('proof') == 'crash'}
-    check({'marshall', 'pulsebike'} <= crash and all(I[i]['fam'] in ('marshall', 'pulsebike', 'riot') for i in crash), 'L crash flag: Marshall and Pulsebike', crash)
+    # 1.2.7: + the four Save Garage 1.57.x CRASH_WARN_CALL names (ScooterBrothers delivery), not the two Buffalos
+    call = ('sandking_4dr', 'ganado', 'coquette', 'akane')
+    check({'marshall', 'pulsebike'} | set(call) <= {I[i]['fam'] for i in crash} | crash
+          and all(I[i]['fam'] in ('marshall', 'pulsebike', 'riot') + call for i in crash)
+          and not any(I[i]['fam'] in ('buffalo', 'buffalo6') for i in crash), 'L crash flag: Marshall, Pulsebike and (1.2.7) the four cars players report crash on delivery', crash)
     names = {}
     for i, m in off.items():
         names.setdefault(m['name'], []).append(i)
@@ -790,7 +800,7 @@ def case_review2():
         b2 = old_run(eng, OLD_ADD, b1, 'boxville_u_cherry_popper_boxville')
         st2 = state(b2)
         box = {c['id']: c for c in nv.my_cars(st2) if c['id'] and c['id'].startswith('boxville')}
-        check({i: c['name'] for i, c in box.items()} == {'boxville': 'Brute Boxville', 'boxville_u_cherry_popper_boxville': 'Cherry Popper Boxville'}
+        check({i: c['name'] for i, c in box.items()} == {'boxville': 'Boxville', 'boxville_u_cherry_popper_boxville': 'Cherry Popper Boxville'}
               and all(c['k'] for c in box.values()), 'V 5: a Boxville and a Cherry Popper 0.8.8 added keep their names', {i: c['name'] for i, c in box.items()})
         items = {x['id']: x for x in nv.catalog(b2)['items']}
         check(all(items.get(i, {}).get('owned') and items[i].get('studio') and items[i].get('proof') == 'trial'
@@ -799,8 +809,12 @@ def case_review2():
               'V 5: both are in the Car Studio as a Trial (proof trial), with no wheel to change; neither can be added as a new car',
               {i: (items.get(i, {}).get('proof'), [sorted(o) for o in items.get(i, {}).get('own', [])][:1]) for i in box})
         k = box['boxville']['k']
-        o, log = nv.tune_cars(b2, ['%s|p=FIX 123' % k])
-        check(nv._plate_raw(state(o)['by_key'][int(k, 16)]['blob']) == b'FIX  123', 'V 5: its plate can change again (as with 0.8.8)', log['cars'])
+        # 1.2.6 (Save Garage's PLATE_EDIT): a car on the phone list, not in a garage spot, gets no typed plate: the game puts
+        # its own back (a user's plate went back to BOB  RU). Up to 1.2.5 this was a Trial and the plate was written here.
+        where = nv._where(st2['invs'][0], st2)[next(r for r in range(st2['rows']) if st2['row_keys'][r] == int(k, 16))][0]
+        got = detail(nv.tune_cars, b2, ['%s|p=FIX 123' % k])
+        check(where in ('personal', 'pool') and got[0] == 'plate_not_editable' and got[1].startswith('Car: Boxville'),
+              'V 5: its plate, on the phone list, is refused now (1.2.6: plates only in a garage), the car named', (where, got))
         rim = next('%08x' % h for h, x in rims.items() if x['m'] == 'rim_uni_10_suv_012')
         for i, c in box.items():
             got = detail(nv.tune_cars, b2, ['%s|r=%s' % (c['k'], rim)])
@@ -825,7 +839,7 @@ def case_review2():
                 e = nv._car_name(fs, r)[0]
                 if e and e.get('plain_name') and not nv._row_preset(fs, r):
                     n0[e['id']] = n0.get(e['id'], 0) + 1
-        check(names.get(('tempesta', False)) == {'Pegassi Tempesta'} and names.get(('dominatorbuggy', False)) == {"'67 Dominator Buggy"}
+        check(names.get(('tempesta', False)) == {'Tempesta'} and names.get(('dominatorbuggy', False)) == {"'67 Dominator Buggy"}
               and names.get(('tempesta', True)) == {'Gold Rush Tempesta'} and names.get(('dominatorbuggy', True)) == {'Vapid Dominator Buggy'}
               and names.get(('dominator', True)) == {'Firebug Dominator'}
               and names == {(i, y): {off[i]['name' if y else 'plain_name']} for i, y in names}

@@ -1,0 +1,51 @@
+/* 1.2.7 "Take out" on the Clothes page (ui/takeout.js; Trial). The cards, the colours panel and the line over the cards are
+   ui/clothes.css; here stands only what is different: red instead of gold, because a marked piece goes out of the wardrobe.
+   --tk: the red of this page */
+.cl{--tk:#ff5d73;--tk-hi:#ffb3bd}
+.cl .tk-chip.on{color:#fff;background:linear-gradient(100deg,#e0314b,#ff6a4d);box-shadow:0 8px 18px -12px rgba(255,70,90,.95)}
+.cl .tk-chip:not(.on) small{color:var(--tk-hi);opacity:1}
+.cl .bx-cat em.tk-n{color:var(--tk-hi)}
+
+/* a phone: four filters do not fit in one row, so two and two */
+@container clbox (max-width:560px){
+  .cl-chips:has(.tk-chip){display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%}
+  .cl-chips:has(.tk-chip) .bx-chip{justify-content:center;padding:0 8px;text-align:center;white-space:normal;line-height:1.2}
+}
+
+/* the line over the cards: one more line of text under it */
+.tk-head{flex-wrap:wrap;row-gap:2px}
+.tk-head .trial-chip{flex:none;margin:0}
+.tk-lead{flex:1 0 100%;margin:0 0 4px;color:var(--muted);font-size:13.5px;line-height:1.4;white-space:normal}
+.cl .tk-all .ico{color:var(--tk)}
+.cl .tk-all b{color:var(--tk-hi)}
+.cl .tk-all:hover{border-color:rgba(255,93,115,.75)}
+.cl .tk-all.on .ico{color:#ffc86b}
+
+/* a card: marked = red edge, the piece leans off its place and turns pale */
+.tk-card .pic-box{transition:transform .3s var(--ease-spring),filter .2s,opacity .2s}
+.tk-card:hover:not(.tk-stay){border-color:rgba(255,120,138,.7);box-shadow:0 18px 30px -18px rgba(255,70,90,.95)}
+.tk-card.on{border-color:var(--tk);box-shadow:0 0 0 1.5px var(--tk),0 16px 30px -16px rgba(255,70,90,.85)}
+.tk-card.on .pic-box{transform:translateY(4%) rotate(-3deg) scale(.93);filter:grayscale(.75);opacity:.62}
+.cl-card .bx-mark.tk-mark{color:#fff;background:#e8384f}
+.cl-card .bx-mark.tk-lock{width:20px;height:20px;color:var(--ink-2);background:rgba(9,5,24,.78);box-shadow:none}
+.cl-card .bx-mark.tk-lock .ico{width:11px;height:11px;stroke-width:2.2}
+.tk-card.tk-stay{opacity:.74}
+.tk-card.tk-stay:hover{opacity:1}
+.tk-card .bx-note.on{color:var(--tk-hi)}
+.tk-card .cl-dot.on i{box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),0 0 0 1.5px #150c2c,0 0 0 3.5px var(--tk)}
+.tk-card .cl-dot.off{cursor:pointer}
+
+/* the colours of one garment */
+.tk-pop{border-color:rgba(255,120,138,.6)}
+.tk-pop .cl-line.on{background:rgba(255,93,115,.15);box-shadow:inset 0 0 0 1px rgba(255,93,115,.65)}
+.tk-pop .cl-line.on .cl-line-s{color:#fff;background:#e8384f}
+.tk-pop .cl-line.on b{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:var(--tk)}
+.tk-pop .cl-line:not(.on):not(.off) .cl-line-s{color:var(--tk-hi)}
+.tk-pop .cl-why b{display:block;font:700 12.5px/1.4 var(--font-ui);color:var(--ink)}
+
+/* the Upload step: what had to stay */
+.tk-stayed{display:flex;gap:7px;grid-column:1/-1;margin:6px 0 0}
+.tk-stayed .ico{flex:none;width:15px;height:15px;margin-top:2px}
+
+@media (prefers-reduced-motion:reduce){.tk-card .pic-box{transition:none}}
+@media (forced-colors:active){.tk-card.on,.tk-pop .cl-line.on{outline:2px solid Highlight}}

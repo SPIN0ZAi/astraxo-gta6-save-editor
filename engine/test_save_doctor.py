@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import money as M  # noqa: E402
 import neon_outfits as no  # noqa: E402
 import neon_variants as nvar  # noqa: E402
+import world_127 as W  # noqa: E402
 import neon_vehicles as nv  # noqa: E402
 import save_doctor as sd  # noqa: E402
 
@@ -71,8 +72,9 @@ def ids(res, kind=None):
     return {p['id'] for p in res['problems'] if kind is None or p['kind'] == kind}
 
 
-def other_sections_same(a, b, allow, shown=(), variants=()):
-    """Every section of b but the inventory / vehicle sections (allow) equals a's, byte for byte; with `shown` (the
+def other_sections_same(a, b, allow, shown=(), variants=(), lowered=()):
+    """Every section of b but the inventory / vehicle sections (allow) equals a's, byte for byte; with `lowered` (1.2.7:
+    Bird in the Hand's garments Save Doctor marked not given yet), their states only go to old & ~15; with `shown` (the
     hidden clothes Save Doctor showed), their unlock-list sections may differ only in those states, each 0 -> 15; with
     `variants` (0.7.4: the weapon variants it unlocked), a listed one only goes to old | 15 and an unlisted one is added
     at the end of its list (neon_variants.list_for), state 15, in id order."""
@@ -81,12 +83,13 @@ def other_sections_same(a, b, allow, shown=(), variants=()):
     keep = {M._sec(ea, s) for s in allow}
     if [e[0] for e in ea] != [e[0] for e in eb]:
         return False
-    if shown or variants:
+    if shown or variants or lowered:
         la, lb = nvar._lists(ea, sa), nvar._lists(eb, sb)
-        if any(la.get(it, (0, 0, None))[2] != 0 for it in shown):
+        if any(la.get(it, (0, 0, None))[2] != 0 for it in shown) or any(not la.get(it, (0, 0, 0))[2] & 15 for it in lowered):
             return False
         want = dict(la)
         want.update({it: la[it][:2] + (15,) for it in shown})
+        want.update({it: la[it][:2] + (la[it][2] & ~15,) for it in lowered})
         where = nvar._list_secs(ea, sa)
         added = {}
         for it in sorted(variants):
@@ -99,13 +102,16 @@ def other_sections_same(a, b, allow, shown=(), variants=()):
                 added.setdefault(n, []).append(it)
         if lb != want:
             return False
-        for n in {la[it][0] for it in shown} | {la[it][0] for it in variants if it in la} | set(added):
+        for n in {la[it][0] for it in shown} | {la[it][0] for it in lowered} | {la[it][0] for it in variants if it in la} | set(added):
             exp = json.loads(sa[n])
             blk = exp[nvar.CODE]['$0x%08x' % ea[n][0]]
             data = blk[nvar.K_STATES]['$data']
             for it in shown:
                 if la[it][0] == n:
                     data[la[it][1]] = 15
+            for it in lowered:
+                if la[it][0] == n:
+                    data[la[it][1]] &= ~15
             for it in variants:
                 if it in la and la[it][0] == n:
                     data[la[it][1]] |= 15
@@ -252,8 +258,9 @@ check(all(s['gate'] in sd.MISSION and all(m in sd.MISSION for m in s['blocks']) 
 check(len(M.LUXURY_WATCHES) == 26 and not (M.LUXURY_WATCHES & set().union(*[s[0] | s[1] for s in sd.STORY_SETS])),
       '26 luxury watches, none of them a story piece')
 check([sd.need(n) for n in (0, 1, 2, 3, 4, 13, 25, 29)] == [0, 1, 2, 2, 2, 7, 13, 15], 'need(): half a set, at least 2')
-check([s['key'] for s in sd.STUCK][-5:] == ['other', 'modshop', 'hideout', 'wardrobe', 'load'] and len(sd.STUCK) == 11,
-      '"Stuck on a mission?": 6 missions, any other mission, 4 situations')
+check([s['key'] for s in sd.STUCK] == ['gearup', 'thrillbillies', 'creditcheck', 'hiddencharges', 'toomuchbaggage', 'birdinthehand',
+                                      'cellerichain', 'other', 'modshop', 'hideout', 'wardrobe', 'load', 'kenton', 'full', 'looks'],
+      '"Stuck on a mission?": 7 missions (1.2.7: Gear Up), any other mission, 7 situations (1.2.7: Kenton, full, looks)')
 # 2026-12-10: 190 = the 146 story pieces and the 44 of the merch stall (a stall piece is never "shown" by the hidden fix:
 # state 15 would hide it from the stall rule; on the 568 saves of this PC no owned stall piece is in an unlock list)
 check(not (sd.STORY_PIECES & M.LUXURY_WATCHES) and len(sd.STORY_PIECES) == 190 and STALL <= sd.STORY_PIECES
@@ -343,8 +350,14 @@ for p, b in ALL:
         again_changed.append(name)
     shown = {int(x, 16) for q in r['problems'] if q['kind'] == 'hidden' and q['auto'] for x in q['items']}
     vars_ = {int(x, 16) for q in r['problems'] if q['kind'] == 'variants' and q['auto'] for x in q['items']}
-    if not other_sections_same(b, out, (M.SEC_INV, M.SEC_VEH), shown, vars_) or len(log) != len([q for q in r['problems'] if q['auto']]):
+    # 1.2.7: Bird in the Hand's garments marked not given yet; Kenton's treasures back (the collectibles and stats sections,
+    # checked by world_127.kenton_back itself: here, that nothing of it is left)
+    lowered = {int(x, 16) for q in r['problems'] if q['kind'] == 'storymark' and q['auto'] for x in q['items']}
+    allow = (M.SEC_INV, M.SEC_VEH) + ((0xe4fcc5fa, M.SEC_STAT) if any(q['kind'] == 'kenton' for q in r['problems']) else ())
+    if not other_sections_same(b, out, allow, shown, vars_, lowered) or len(log) != len([q for q in r['problems'] if q['auto']]):
         bad_fix.append((name, 'other sections / log'))
+    if any(q['kind'] == 'kenton' for q in r['problems']) and W.kenton(out) is not None:
+        bad_fix.append((name, 'kenton left'))
     if shown:
         e2, s2, *_ = M._load(out)
         if any(nvar._lists(e2, s2)[it][2] != 15 for it in shown):
@@ -833,16 +846,15 @@ for b in RNG.sample(HEALTHY, min(6, len(HEALTHY))):
         out, log = sd.fix(x, ['broken:registry:0'])
         check(out == b and log and log[0]['kind'] == 'broken' and log[0]['part'] == 'registry', 'broken registry: fixed back to the exact bytes', log)
         check(sd.fix_all(x)[0] == b, 'broken registry: Fix all fixes it too')
-        # the same entry twice: found, no automatic fix
+        # the same entry twice: found; 1.2.7: fixed by Save Garage's invrepair (Items listed twice), back to the exact bytes
         y = inv_edit(b, lambda t: M._append(t, nth, M.K_ITEMS, b'%d' % last))
         r = sd.scan(y)
         q = next((z for z in r['problems'] if z['id'] == 'broken:registry:0'), None)
-        check(q is not None and not q['fix'] and not q['auto'], 'broken registry: a row named twice is found, not fixed', q)
-        try:
-            sd.fix(y, ['broken:registry:0'])
-            check(False, 'broken registry: a row named twice has no automatic fix')
-        except sd.DoctorError as e:
-            check(str(e) == 'cannot_fix', 'broken registry: a row named twice has no automatic fix', e)
+        check(q is not None and q['fix'] and q['auto'] and q.get('via') == 'invrepair',
+              'broken registry: a row named twice is found and fixable (invrepair)', q)
+        out, log = sd.fix(y, ['broken:registry:0'])
+        check(out == b and not broken_ids(sd.scan(out)) and log and log[0]['kind'] == 'broken',
+              'broken registry: a row named twice, fixed back to the exact bytes', log)
         bstats['registry'] += 1
     # negative: a quantity made negative -> found, set to 0, only that number changes
     rows = [r_ for r_, q_ in enumerate(v['qty']) if isinstance(q_, int) and q_ > 0]
@@ -875,7 +887,8 @@ for b in RNG.sample(HEALTHY, min(6, len(HEALTHY))):
     bstats['rows'] += 1
 check(all(bstats.values()), 'every kind of broken structure was made and found', bstats)
 r = sd.scan(HEALTHY[0])
-check(r['score'] == 100 and [c['key'] for c in r['checks']] == ['structure', 'story', 'wardrobe', 'variants', 'cars', 'wheels', 'watch']
+check(r['score'] == 100 and [c['key'] for c in r['checks']] == ['structure', 'story', 'wardrobe', 'variants', 'cars', 'wheels', 'watch',
+                                                                  'kenton', 'bank']
       and not any(c['n'] for c in r['checks']), 'a healthy save: score 100, every check clean', r.get('checks'))
 check(sd.scan(HEALTHY[0], room=len(HEALTHY[0]) - 1)['score'] == 80 and sd._score([]) == 100
       and sd._score([{'kind': k, 'level': 'problem'} for k in ('broken', 'size', 'story', 'wheels') for _ in range(9)]) == 5,

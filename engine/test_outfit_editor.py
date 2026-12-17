@@ -354,7 +354,11 @@ if early:
         costume = next(([g, st] for o in OE.BUNDLED[who] for g, st in o['kits'] if EV.garment(int(g, 16), int(st, 16)) == ['unowned_garment']
                         and equip._kit_slot(int(g, 16), EV.rowmap) is None), None)
         check(costume is not None, 'F. a costume piece %s can not be given' % who)
-        for what, k in (('a costume piece of the game\'s own outfits', costume), ('a piece of no list (the Blue Fur Mascot\'s)', ['5e478c3c', '44e21c90'])):
+        # 2026-12-16: the Blue Fur Mascot's 5e478c3c is in a list now (Kerosene: beltattachmentnovelty_mr1_000, Jason's body;
+        # engine/npcindex.py), so the piece of no list is another code no list has (checked below); 5e478c3c: further down
+        NOLIST = 0x93338372
+        check(NOLIST not in items.ITEMS and lookcodes.body_of(NOLIST) is None and not __import__('npcindex').is_npc(NOLIST), 'F. 93338372 is in no list')
+        for what, k in (('a costume piece of the game\'s own outfits', costume), ('a piece of no list', ['93338372', '44e21c90'])):
             e6 = put(dict(ALLOW, kits=kits + [k]))
             res, wrote_any = every_path(p, b, put(dict(plain, kits=kits + [k])))
             check(all(c == 'outfit_refused' and k[0] in d for _, c, d in res) and not wrote_any, 'F. %s without allowUnwritten: refused on every path' % what, res)
@@ -366,6 +370,13 @@ if early:
                   'F. %s with allowUnwritten: the check names it (unwritten_garment), the slot holds exactly the outfit' % what, pr)
             check(set(next(c for c in OE.read(got)['characters'] if c['key'] == who)['owned']) == {'%08x' % g for g in EV.owned},
                   'F. %s is not added to the wardrobe' % what)
+        # 2026-12-16: a piece made for the other character's body (npcindex) stays out with allowUnwritten too; on its own body it goes in
+        fur = ['5e478c3c', '44e21c90']
+        res, wrote_any = every_path(p, b, put(dict(ALLOW, kits=kits + [fur])))
+        if lookcodes.body_of(0x5e478c3c) not in (None, who):
+            check(all(c == 'outfit_refused' and 'not_compatible' in d for _, c, d in res) and not wrote_any, 'F. the Blue Fur Mascot\'s 5e478c3c (Jason\'s body) on %s with allowUnwritten: not_compatible on every path' % who, res)
+        else:
+            check(app.outfit_editor_check('F-test', put(dict(ALLOW, kits=kits + [fur]))) == {'problems': {who: {free[0]: ['unwritten_garment']}}}, 'F. 5e478c3c on its own body with allowUnwritten: unwritten_garment')
         watch = next(('%08x' % w for w in sorted(money.LUXURY_WATCHES) if w not in own and EV.catalog(w) == 'mine'), None)
         hides = '%08x' % sorted(equip.HIDES[who])[0]
         drop = next('%08x' % g for g in sorted(garmentdrops.DROPPED) if g not in tryonpieces.DROPPED_OK and EV.garment(g, OE.BASE, True) == ['garment_dropped'])

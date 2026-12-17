@@ -134,7 +134,8 @@
     share = core;
     const busy = /^file:(\d+):/.exec(core.S.busy || ''), off = !!core.S.reading;
     if (busy && packs.get(core.S.read)?.id !== Number(busy[1])) core.endRun();      // an Add still waits for a file that is not on screen any more: it ends with it
-    return `<input type="file" id="shp-file" class="sr-only" accept=".json,application/json"${off ? ' disabled' : ''}><label class="btn ghost small-btn shp-file${off ? ' off' : ''}" for="shp-file">${h.icon('folder')}${h.esc(h.t('shpFile'))}</label>`;
+    // 2026-12-16 Easy sharing: a picture too (share.js reads our QR code in it, ui/share-pic.js)
+    return `<input type="file" id="shp-file" class="sr-only" accept=".json,application/json${core.pic ? ',image/png,image/jpeg,image/webp,image/gif,image/bmp' : ''}"${off ? ' disabled' : ''}><label class="btn ghost small-btn shp-file${off ? ' off' : ''}" for="shp-file">${h.icon('folder')}${h.esc(h.t('shpFile'))}</label>`;
   }
   // Make a code: the parts of one own car (POST /api/share_parts_code), for the cars the Car Studio can change. cls: the look
   // of the button beside it
@@ -279,7 +280,7 @@
   }
   function change(el, h) {
     if (el?.id === 'shp-car') { S.car = String(el.value || ''); S.msg = null; h.render(); return true; }
-    if (el?.id === 'shp-file') { const f = el.files?.[0]; el.value = ''; if (f && share) void share.read(h, f); return true; }
+    if (el?.id === 'shp-file') { const f = el.files?.[0]; el.value = ''; if (f && share) void (share.pic && /^image\//.test(String(f.type || '')) ? share.pic(h, f) : share.read(h, f)); return true; }
     return false;
   }
   window.ShareParts = Object.freeze({takes, read, holds, card, item, fileBtn, own, action, change, studio, input, _state:S, _studio:U});

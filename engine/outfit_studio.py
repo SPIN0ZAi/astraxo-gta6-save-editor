@@ -45,6 +45,11 @@ from sgx import featurelib as fl
 from sgx import money as sgmoney
 from sgx import outfiteditor as OE
 from sgx import outfitdata as D
+try:                                      # 2026-12-16 (Outfit Studio 2, part A2): the ways of wearing real saves prove, joined
+    import wear_proof                     # into Save Garage's wearstates before the first piece is judged here
+    wear_proof.join()
+except ImportError:                       # an engine without it judges as before
+    pass
 
 WHO = ('lucia', 'jason')
 HIDDEN = 0xa1205245                       # the label slot the game's wardrobe never lists (outfits.HIDDEN)

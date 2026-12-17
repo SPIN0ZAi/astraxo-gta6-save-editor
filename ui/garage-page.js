@@ -246,11 +246,14 @@
   // Move: where the car can go is shown in its card, so the page behind stays where it is. The free spots first, then the cars
   // it can trade places with; its own garage first in both
   function whereTo(h, M, s) {
-    const near = (a, b) => (b.G === s.G) - (a.G === s.G), other = M.spots.filter(x=>x !== s), free = other.filter(x=>!x.tok).sort(near), cars = other.filter(x=>x.tok && !isNew(x) && !h.swapOf(x.tok)).sort(near);
+    // 1.2.7 (Save Garage MOVING CARS, a car lost in a PS5 swap between two garages): only spots of its own garage, never one
+    // another car still names (garage_map held)
+    const held = x => (M.base.find(G=>G.g === x.G)?.held || []).includes(x.k);
+    const near = (a, b) => (b.G === s.G) - (a.G === s.G), other = M.spots.filter(x=>x !== s && x.G === s.G && (x.tok || !held(x))), free = other.filter(x=>!x.tok).sort(near), cars = other.filter(x=>x.tok && !isNew(x) && !h.swapOf(x.tok)).sort(near);
     const slot = x => { const pic = x.tok ? picture(h, entry(h, x), {H:62, floor:.86, fill:.88, tall:.72}, false) : null;
       return `<button type="button" class="gx-slot ${tone(x.i)}${x.tok ? '' : ' free'}" data-action="gxTo" data-to="${h.esc(x.G)}" data-k="${x.k}" ${h.blocked() ? 'disabled' : ''}><span class="gx-bit"><i class="gx-arch"></i><i class="gx-floor"></i>${pic ? pic.back + pic.ride : OUTLINE}<em class="gx-no"><b>${te(h, 'spot', {n:x.k + 1})}</b></em></span><span class="gx-slot-t"><b>${h.esc(x.tok ? nameOf(h, x) : x.name)}</b>${x.tok ? `<small>${h.esc(x.name)}</small>` : ''}</span></button>`; };
     const group = (word, list) => list.length ? `<h4>${te(h, word)} <small class="gx-count">${list.length}</small></h4><div class="gx-slots">${list.map(slot).join('')}</div>` : '';
-    return `<section class="gx-to" id="gx-to"><div class="gx-to-h"><p>${te(h, free.length ? 'movingSub' : 'movingFull')}</p><button type="button" class="gx-btn" data-action="gxMove" data-g="${h.esc(s.tok)}">${h.icon('x')}<span>${te(h, 'cancel')}</span></button></div>${group('f_free', free)}${group('trade', cars)}</section>`;
+    return `<section class="gx-to" id="gx-to"><div class="gx-to-h"><p>${te(h, free.length ? 'movingSub' : 'movingFull')} ${te(h, 'moveOwn')}</p><button type="button" class="gx-btn" data-action="gxMove" data-g="${h.esc(s.tok)}">${h.icon('x')}<span>${te(h, 'cancel')}</span></button></div>${group('f_free', free)}${group('trade', cars)}</section>`;
   }
   function pop(H) {
     const h = H.garage ? H.garage() : H, M = read(h), s = [...M.spots, ...M.out].find(x=>x.tok && x.tok === S.pop); if (!s) return null;
@@ -262,12 +265,13 @@
     if (!mine) body = line(h, 'ok', 'check', tx(h, 'newNote', {button:h.t('generate')})) + `<div class="oz-acts">${act(h, '', 'gpUnNew', 'undo', tx(h, 'takeOut'), '', `data-tok="${h.esc(s.tok)}"`)}</div>`;
     else {
       const R = h.rules(c), sw = h.swapOf(c.g), g = `data-g="${h.esc(c.g)}"`, moved = h.moved(c.g), T = trkOf(h, c);
-      const studio = R.studio ? act(h, 'main', 'studioOpen', 'sparkle', tx(h, h.tuned(c) ? 'studioOn' : 'studio'), tx(h, 'studioSub'), `data-id="${h.esc(c.id)}" data-own="${h.esc(c.k)}"`) : '';
+      const studio = R.studio ? act(h, 'main', 'carEditor', 'sparkle', tx(h, h.tuned(c) ? 'studioOn' : 'studio'), tx(h, 'studioSub'), `data-id="${h.esc(c.id)}" data-own="${h.esc(c.k)}"`) : '';
       if (S.to === c.g && R.move) body = whereTo(h, M, s);
       else if (sw) body = h.swapStrip(c.g) + line(h, 'warn', 'swap', tx(h, 'swapNote', {button:h.t('generate')})) + `<div class="oz-acts">${act(h, '', 'rpUndo', 'undo', tx(h, 'undoSwap'), '', g)}</div>`;
       else body = (moved ? line(h, 'ok', 'check', tx(h, 'movedNote', {button:h.t('generate')})) : '') + `<div class="oz-acts">${studio}</div>` + (T ? trkBtn(h, T, 'gx-tc-' + ID(c.g)) : '') + upTiles(h, c, M.upOf(c))
         + `<div class="gx-acts">${moved ? act(h, '', 'gpBack', 'undo', tx(h, 'moveBack'), '', g) : ''}${R.move ? act(h, '', 'gxMove', 'swap', tx(h, 'move'), tx(h, 'moveSub'), g) : ''}${R.here ? act(h, '', 'rpOpen', 'car', tx(h, 'swapHere'), tx(h, 'swapHereSub'), g + ' data-way="garage"') : ''}${R.app ? act(h, '', 'rpOpen', 'phone', tx(h, 'swapApp'), tx(h, 'swapAppSub'), g + ' data-way="phone"') : ''}${h.canShare(c.k) ? act(h, '', 'shcShareCar', 'share', h.t('shcShare'), h.t('shcShareTitle'), `data-k="${h.esc(c.k)}"`) : ''}${R.remove ? act(h, S.ask === c.g ? 'bad sure' : 'bad', S.ask === c.g ? 'scGo' : 'gxAsk', S.ask === c.g ? 'alert' : 'trash', tx(h, S.ask === c.g ? 'sure' : 'remove'), tx(h, 'removeSub'), g) : ''}</div>`
-        + (R.why ? `<p class="gx-why">${h.icon('lock')}<span>${te(h, 'why_' + R.why)}</span></p>` : '');
+        + (R.why ? `<p class="gx-why">${h.icon('lock')}<span>${te(h, 'why_' + R.why)}</span></p>` : '')
+        + (R.moveWhy ? `<p class="gx-why">${h.icon('lock')}<span>${te(h, 'mvWhy_' + R.moveWhy)}</span></p>` : '');   // 1.2.7
     }
     return {id:ID(S.pop), label:name, cls:'gx-pop ' + tone(s.i) + (S.to === S.pop ? ' to' : ''), pic:scene, prev:!S.to && i > 0 ? S.order[i - 1] : '', next:!S.to && i >= 0 && i < S.order.length - 1 ? S.order[i + 1] : '',
       body:`<p class="oz-eyebrow gx-eyebrow">${h.icon(s.G === 'out' ? 'map' : 'folder')}<span>${h.esc(where)}</span></p><h3>${h.esc(name)}</h3>${sub ? `<p class="oz-sub">${h.esc(sub)}</p>` : ''}${body}`};

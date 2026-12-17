@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-1.2.5-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.0.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -26,11 +26,36 @@
 **The app is in [Releases](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest):** download **AstraXoGta6Editor.zip**, right-click → **Extract All**, open **AstraXoGta6Editor.exe**.<br>
 Or use the green **Code** button: in that download, double-click **start.bat**. It gets the app for you (one time, about 200 MB) and opens it.
 
-[Everything in the tool](#-everything-in-the-tool) · [Cars](#-cars-with-real-photos) · [Community saves](#-community-saves) · [Share with Friends](#-share-with-friends) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
-
-<img src="docs/images/showcase.jpg" alt="Car Studio, Community saves, Share with Friends and Save Doctor" width="100%">
+[New in 1.2.7](#-new-in-127) · [Everything in the tool](#-everything-in-the-tool) · [Body Editor](#-body-editor-trial) · [Car Editor](#-car-editor-trial) · [Testing & Radio](#-testing-radio-and-more) · [Easy sharing](#-easy-sharing-trial) · [Community saves](#-community-saves) · [How to use](#how-to-use) · [FAQ](#faq) · [Contribute](#-community-contributions)
 
 </div>
+
+---
+
+## 🆕 New in 2.0.0
+
+One version number from now on: the app and the editor are both **2.0.0**.
+
+- 🧭 **New menu**: 6 main tabs (Player, Looks, Wardrobe, Garage, Weapons, Progress), each with its own small tabs. The left menu has 3 groups.
+- 🔑 **Free key · by NotHGM** *(Trial, Windows)*: one switch in the GarlicSaves card, and it unlocks and uploads your save for you. Once: a free GarlicSaves sign-in.
+- 👽 **Characters** *(Trial)*: play as the alien, demons, ghosts and more, plus fixed beards and hair colours.
+- 👖 **Clothes of characters, Mask wheel and code search** *(Trial)*: Dook's cross patch jeans and more for Jason, masks on the item wheel, and type a code to see who wears it.
+- 💪 **Body sliders** are no longer a Trial: they were tested in the game on a PS5.
+
+## 🆕 New in 1.2.7
+
+<p align="center"><img src="docs/images/body-editor.gif" alt="Body Editor: move a slider and the 3D figure changes live" width="100%"></p>
+
+- 💪 **Body Editor** *(Trial)*: shape Lucia and Jason on a live 3D figure, with hair, beards and tattoos. Share a body as a code.
+- 🔧 **Car Editor** *(Trial)*: see which parts of other cars fit your car, set ride height and wheels, add wraps and stickers.
+- 🧪 **Testing** *(Trial)*: play any mission again, New Game Plus and game modes.
+- 📻 **Radio** *(Trial)*: switch on The Vault Radio, The Sniper of La Perle and the songs the story keeps locked.
+- 🌴 **Player & World** *(Trial)*: levels, time of day, where you load in, and things you can miss for good.
+- 🧺 **Take out** *(Trial)*: take clothes you don't want out of the wardrobe.
+- 🔑 **Easy sharing** *(Trial)*: paste a whole Discord message to get every code in it, or copy a ready post or a QR picture.
+- ⭐ **Better** *(Trial)*: the Hair editor (13 more beards), Completion and Save Doctor (more checks).
+
+*Trial* means new: the label stays until it is confirmed on a real PS5. Tell us how it works on [Discord](https://discord.gg/vmpcVMerAN) or in [Issues](https://github.com/jazzbuzz/astraxo-gta6-save-editor/issues). Most new pages use [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM.
 
 ---
 
@@ -45,11 +70,11 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 
 Pull your save off the PS5, change what you want, and send it back. Money, weapons, cars, clothing,
 outfits, stats, map, collectibles, trophies, or pick a package and get all of it in one click.
-Share saves with the community or with a friend, and let Save Doctor fix a broken save.
+Shape Lucia and Jason on a 3D figure, build your car part by part, share saves with the community or with a friend, and let Save Doctor fix a broken save.
 
 <div align="center">
 
-<img src="docs/images/editor.jpg" alt="The Astra XO editor: pick a PS5 account and a save, Save Swap and Packages" width="100%">
+<img src="docs/images/editor-categories.jpg" alt="Edit your save: pick a category. Each one opens on its own." width="100%">
 
 **▶ Watch the 80-second video** (every step, from finding your PS5 to loading the save in game)
 
@@ -69,24 +94,75 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 👕 **Clothing & outfits** | 4,000+ clothing pieces for Lucia and Jason, ready-made outfits with photos, and an Outfit editor to build your own. | [Outfits](#-outfits--outfit-editor) |
 | 📈 **Stats & story** | Max skills, 240 health, full armor and Focus. Hot Together, clean record, scars and grime removed. | [Packages](#-packages) |
 | 🗺️ **World** | Full map revealed, all collectibles, all trophies and challenges, all 62 cheats. | [Packages](#-packages) |
-| 🏁 **Completion** *(Trial)* | Finish stunts, robberies, activities, collectibles and more toward 100%. | |
+| 💪 **Body Editor** *(Trial)* | **New.** Shape Lucia and Jason on a live 3D figure: quick shapes, easy sliders and all 35 body controls. Hair, beards and tattoos on the figure. Body codes to share; Save Garage's work too. Credit: NotHGM. | [Body Editor](#-body-editor-trial) |
+| 🔧 **Car Editor** *(Trial)* | Its own page for your cars, in 3D: every part, parts of other cars, one-click looks, paint finishes, wheel fit, presets, share codes. **New:** a fit check for parts of other cars, ride height and wheels, wraps and stickers, 20 more cars. Data and ideas from [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM and its Car Editor Studio by [expcodes](https://github.com/expcodes/save-garage). | [Car Editor](#-car-editor-trial) |
+| 🧪 **Testing** *(Trial)* | **New.** Play any mission again, New Game Plus, and game modes that change how the game plays. Credit: NotHGM. | [Testing](#-testing-radio-and-more) |
+| 📻 **Radio** *(Trial)* | **New.** Switch on The Vault Radio, The Sniper of La Perle and the songs the story keeps locked. Credit: NotHGM. | [Radio](#-testing-radio-and-more) |
+| 🌴 **Player & World** *(Trial)* | **New.** Strength, Cardio, Focus and Weight, the time of day, where the save loads in, and things you can miss for good. Credit: NotHGM. | [More](#-testing-radio-and-more) |
+| 🧺 **Take out** *(Trial)* | **New.** Take clothes you don't want out of the wardrobe. Worn, outfit and story pieces stay. Credit: NotHGM. | [More](#-testing-radio-and-more) |
+| 🔑 **Share codes** *(Trial)* | Paste a Save Garage code for a car or an outfit, or make your own code for a friend. **New:** paste a whole Discord message to get every code in it, or copy a ready post or a QR picture. | [Easy sharing](#-easy-sharing-trial) |
+| 🏁 **Completion** *(Trial)* | Finish stunts, robberies, activities, collectibles and more toward 100%. See the new number before you save. | [Completion](#-completion-trial) |
 | 🏆 **Trophies by name** *(Trial)* | See all 55 trophies and set the save progress behind 11 of them, one by one. | |
 | 🧭 **Exploration pack** *(Trial)* | By Whiteshark: unique cars, stunts, WAiNK scans, races and fishing. | |
-| 🔧 **Car Editor** *(Trial)* | Its own page for your cars, in 3D: every part, parts of other cars, one-click looks, paint finishes, wheel fit, presets, share codes. Data and ideas from [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM and its Car Editor Studio by [expcodes](https://github.com/expcodes/save-garage). | |
 | 🖋️ **Tattoo editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): add or take off tattoos by name, with pictures. | |
 | 🎭 **Characters** *(Trial)* | Play with 1,246 other looks, like Niko Bellic, with a search, and go back to your own. Looks and code from [Save Garage](https://github.com/NotHGM/save-garage) 1.61.0 by NotHGM (`engine/sgx161`); Nicole from a community save by 1djj. | |
-| 💈 **Hair editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): hairstyles, beards, brows and lashes by name, with pictures, also story looks no barber sells, and 56 more beards for Jason (ids from Mic's [GTA VI Explorer](https://six.mics.dev)). From [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM. | |
+| ⏱️ **Playtime** *(Trial)* | Set hours and minutes for Lucia and Jason or split a new total between them. Appears only when the saved times agree. Thanks to [SPINOZAi](https://github.com/SPINOZAi). | |
+| 💈 **Hair editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): hairstyles, beards, brows and lashes by name, with pictures, also story looks no barber sells. **New:** beards as the barber writes them, 13 more beards. From [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM. | |
 | 🛡️ **Bulletproof cars** *(Trial)* | In the Car Studio. From [Save Garage](https://github.com/NotHGM/save-garage/issues/370) by NotHGM, by LeeXDA21 and RH-J3; parts tested by players. | |
 | 🧍 **Outfit studio** *(Trial)* | Dress the real 3D Lucia or Jason piece by piece, then save the look as an outfit. | |
-| 🔑 **Share codes** *(Trial)* | Paste a Save Garage code for a car or an outfit, or make your own code for a friend. | |
 | 🔎 **Inspect save** | See what a save holds (money, cars, clothes, weapons, cheats, progress) before it goes on your PS5. | |
 | 🔁 **Save Swap** | Copy any of your saves into your slot, from your PS5 accounts or a folder. Up to 3 at once. | [Save Swap](#-save-swap) |
-| 🩺 **Save Doctor** | Finds what can stop your game from loading and fixes it in one click. | [Save Doctor](#-save-doctor) |
+| 🩺 **Save Doctor** | Finds what can stop your game from loading and fixes it in one click. **New:** more checks *(Trial)*. | [Save Doctor](#-save-doctor) |
 | 🌍 **Community saves** | Get saves shared by other players, or share yours. Votes, comments, search. | [Community](#-community-saves) |
 | 🤝 **Share with Friends** | Send a save to a friend with a private code. No files to handle. | [Friends](#-share-with-friends) |
 | 📱 **Use on phone** | Scan a QR code and use the editor from your phone. | |
 
 ---
+
+## 💪 Body Editor (Trial)
+
+Shape Lucia and Jason on a live 3D figure. Each change shows at once and goes into your save with **Prepare changes**.
+Also: a **Tattoos** tab that shows the tattoos on the figure, and **body codes** to keep your bodies and share them as one line of text (Save Garage body codes work too).
+
+<table>
+<tr><td width="50%"><img src="docs/images/body-editor.jpg" alt="Body Editor: Lucia on the 3D figure, with quick shapes and easy sliders"></td><td width="50%"><img src="docs/images/body-shapes.gif" alt="Jason: pick a quick shape, then turn the figure all around"></td></tr>
+<tr><td><b>Simple view:</b> pick a quick shape like Slim or Fit, or move the easy sliders.</td><td><b>Every side:</b> turn the figure, compare with Before, and undo a change.</td></tr>
+<tr><td><img src="docs/images/body-advanced.jpg" alt="Advanced editing: all 35 body controls, part by part"></td><td><img src="docs/images/hair-editor.jpg" alt="Hair on the 3D figure: hairstyles, hair colour, brows and lashes"></td></tr>
+<tr><td><b>Advanced editing:</b> all 35 body controls of the game, part by part.</td><td><b>Hair:</b> hairstyles, hair colour, brows and lashes on the figure. Beards for Jason.</td></tr>
+</table>
+
+Credit: NotHGM ([Save Garage](https://github.com/NotHGM/save-garage)). The 3D figure is made from MakeHuman (CC0), with no game files.
+
+## 🔧 Car Editor (Trial)
+
+<img src="docs/images/car-editor.jpg" alt="Car Editor: rims for a Progen Emerus, with tabs for paint, wheels, body, lights, interior and plate" width="100%">
+
+A page for the cars in your save: paint, wheels and rims, body parts, lights, interior and plate, with presets and share codes.
+New in 1.2.7: a **fit check** shows which parts of other cars fit your car. Set **ride height and wheels**, add **wraps and stickers**, and pick from 20 more cars. Turn on 3D to see the car in 3D (the models come from savegarage.dev). Credit: NotHGM.
+
+## 🧪 Testing, Radio and more
+
+<table>
+<tr><td width="50%"><img src="docs/images/testing.jpg" alt="Testing: play any mission again, New Game Plus and game modes"></td><td width="50%"><img src="docs/images/radio.jpg" alt="Radio: The Vault Radio, The Sniper of La Perle and the songs of the story"></td></tr>
+<tr><td><b>Testing</b> <i>(Trial)</i>: play any mission again, start New Game Plus with your guns, clothes, skills and tattoos, or change how the game plays with one click.</td><td><b>Radio</b> <i>(Trial)</i>: switch on The Vault Radio, The Sniper of La Perle playlist and the songs the story opens later. 22 stations are always on.</td></tr>
+</table>
+
+- **Player & World** *(Trial)*: Strength, Cardio, Focus and Weight for Lucia and Jason, the time of day, where the save loads in, and things you can miss for good.
+- **Take out** *(Trial)*: on the Clothes page, take pieces you don't want out of the wardrobe. Pieces you wear, outfit pieces and story pieces stay.
+
+Radio, Player & World, Take out and the game modes use Save Garage's own modules by NotHGM.
+
+## 🔑 Easy sharing (Trial)
+
+<img src="docs/images/share-codes.gif" alt="Easy sharing: paste a whole Discord message and every code gets its own card" width="100%">
+
+Paste a whole Discord message, or a few: every code in it gets its own card, for cars, outfits, car parts and bodies. Add them one by one or all at once. Reading a code changes nothing. To share your own, copy a ready post for Discord or a QR picture.
+
+## 🏁 Completion (Trial)
+
+<img src="docs/images/completion.jpg" alt="Completion: 27.52% now, 60.45% after the picks, and the 100% checklist" width="100%">
+
+The game's own 100% checklist for your save. Press **Complete everything safe**, or pick one part at a time, and see the new number before you save. From [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM.
 
 ## 📦 Packages
 
@@ -147,6 +223,7 @@ Put another save's whole game (story, money, cars) into your slot. Copy **from**
 
 Save Doctor reads your save and finds what can stop the game from loading: a broken item list, story clothes added too early,
 hidden clothes, car trackers, wheels and more. **Fix all** repairs it, and your original is kept.
+A health score shows how your save is doing. 1.2.7 adds more checks *(Trial)*.
 
 ## 🌍 Community saves
 
@@ -176,8 +253,8 @@ Private: only people with the code can get the save. Codes stop after 24 hours a
 
 ### New features (Trial)
 
-New save edits carry a **Trial** label until they are confirmed on a real PS5. Among them: Completion, Trophies by name,
-the Exploration pack, Outfit studio, Share codes, Outfit editor, Car Studio,
+New save edits carry a **Trial** label until they are confirmed on a real PS5. Among them: the Body Editor, the Car Editor, Testing, Radio, Player & World, Take out, easy sharing, the Hair editor, the Tattoo editor, Characters, Playtime,
+Bulletproof cars, Completion, Trophies by name, the Exploration pack, Outfit studio, Share codes, Outfit editor, Car Studio,
 Garage planner, car upgrades (Turbo, Transmission, Nitrous), garages & properties, weapon variants shown in game,
 gold plating + camo, all 62 cheats, criminal profile **Professional**, locked relationship **Hot Together**, and removable advanced trackers.
 
@@ -247,6 +324,15 @@ NOTICE is kept unchanged in [NOTICE-SaveGarage](NOTICE-SaveGarage), and each fil
 not make, check or support it.** Official Save Garage releases: https://github.com/NotHGM/save-garage/releases.
 Support the original: https://savegarage.dev/support
 
+**Free key · by NotHGM** *(Trial)*: with the switch on, this editor uses NotHGM's official Windows app
+[Save Garage](https://github.com/NotHGM/save-garage), with his permission. It gets it only from his GitHub releases (checked with
+his release signature) and runs it in the background. It is not changed and not shipped with this editor. Thank you, NotHGM!
+
+**Characters, Clothes of characters, Mask wheel and code search** *(Trial)*: which pieces the alien, the monsters and the story
+people have, and how a piece of another character goes on, are from [VIce Studio](https://github.com/Loomirr/VIceStudio) by
+Loomirr (GPL-3.0); who wears what is also from Save Garage by NotHGM and [Kerosene](https://github.com/ACDevkit/Kerosene) by
+ACDevkit (MIT). See [NOTICE.md](NOTICE.md).
+
 The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
 We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!
 
@@ -275,6 +361,12 @@ new source here first. So you always work on the newest code.
 **How changes get in:** every pull request is built and tested automatically, and the maintainer reviews it. Only the
 maintainer merges into `main`, and merged changes ship in the next release. [SOURCE.md](SOURCE.md) names the exact
 source of every release.
+
+## Using our code
+
+Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+
+Our code is free under GPL-3.0 with the additional terms in [NOTICE.md](NOTICE.md). Whoever copies it, changed or not, keeps this name line and the Discord link, unchanged and easy to see: in the code, in the README and on the app's About or credits page.
 
 ## License, credit and rights
 
@@ -305,7 +397,7 @@ Editing saves carries risk. Keep your backup.
 Used with their owners' permission, in this editor only. Not under the GPL: do not reuse them elsewhere.
 Every picture shows its credit label in the editor.
 
-*The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com.*
+*The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com; standout car photos: DKSus17 via Save Garage; Lucia and Jason paintings: by dyln; the 3D figure: MakeHuman (CC0).*
 
 | Pictures | Where | Credit |
 |---|---|---|
@@ -317,5 +409,8 @@ Every picture shows its credit label in the editor.
 | Hairstyle pictures | `engine/rims/hair/` | via Game8.co ([hairstyle list](https://game8.co/games/GTA-6/archives/640779); `engine/rims/hair/CREDITS.txt`) |
 | Outfit photos (Jason) | `engine/rims/outfits/` | Astra XO, the owner's own PS5 screenshots |
 | Lucia and Jason paintings | `ui/dyln-lucia.webp`, `ui/dyln-jason.webp` | by dyln (@houseofdyln, houseofdyln.com) |
+| Standout car photos | `engine/standouts/` | DKSus17 via Save Garage (list: `engine/standouts/CREDITS.txt`) |
+| 3D figure of the Body Editor | `ui/body3d/body3d.bin` | made by Astra XO from MakeHuman (CC0 1.0, makehumancommunity.org); no game files |
+| Mandy picture | `ui/playas-mandy.webp` | Astra XO, the owner's own |
 | Logo and app icon | `ui/astraxo-mark.png`, `assets/astraxo.ico` | Astra XO, all rights reserved |
 | PS5 photo | `ui/ps5-real.webp` | PlayStation and PS5 are trademarks of Sony Interactive Entertainment |

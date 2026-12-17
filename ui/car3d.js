@@ -79,7 +79,9 @@
         const v = j && j.format === 'astra-car3d/1' ? G.readGarage(j.manifest, filesAt())[j.hash] : null;
         if (!v || !Object.keys(v.configs).length) throw T().failure('none');
         realPaint(v);
-        return {id, hash: j.hash, words: (j.words || []).filter(w => HEX.test(w)), stand: (j.stand || []).filter(x => Array.isArray(x) && HEX.test(x[1]) && (!x[2] || HEX.test(x[2]))), v, room: j.room || null};
+        const partly = {};                            // part -> body nodes it takes only some triangles of (stage3d.py hides_partly)
+        for (const [w, m] of Object.entries(((j.manifest.vehicles || {})[j.hash] || {}).mods || {})) if (HEX.test(w) && Array.isArray(m && m.hides_partly)) partly[w] = m.hides_partly.filter(n => typeof n === 'string').slice(0, 60);
+        return {id, hash: j.hash, partly, words: (j.words || []).filter(w => HEX.test(w)), stand: (j.stand || []).filter(x => Array.isArray(x) && HEX.test(x[1]) && (!x[2] || HEX.test(x[2]))), v, room: j.room || null};
       });
       cars.set(id, p);
       p.catch(() => { if (cars.get(id) === p) cars.delete(id); });
@@ -196,6 +198,17 @@
   // rim that came off} (the places of another car's wheels), hidden, paint, missing: [part]}. others: Map part ->
   // {v, hash, slot} | null (donorOf). guide: a part of this car's own for the same place. A few cars (Dubsta, '70 Ganado,
   // Tempesta) have the steering wheel's bone only in the files of their own steering wheels, not in the body's
+  // the body triangles a part in slot sl replaces: the own option of that slot that hides least says which (its hides_partly
+  // nodes, and of them the triangles on the joints hdcar.hides names); with no such option the body's triangles on the panel's
+  // own joint (CarFit.PANEL_BONES). The same rule as tools/car_fit_data.mjs panelOf. hd: the HD body, whose node names are others
+  function joaat(s) {
+    let h = 0;
+    for (const c of new TextEncoder().encode(String(s).toLowerCase())) { h = (h + c) >>> 0; h = (h + (h << 10)) >>> 0; h = (h ^ (h >>> 6)) >>> 0; }
+    h = (h + (h << 3)) >>> 0; h = (h ^ (h >>> 11)) >>> 0; return ((h + (h << 15)) >>> 0).toString(16).padStart(8, '0');
+  }
+  // 2026-12-16 (join, review of cars-fit item 3): the rule is CarFit.panelOf (ui/carfit.js, tested by tools/test_carfit.mjs);
+  // without carfit.js no panel is hidden
+  const panelOf = (v, sl, w, partly, hd) => (window.CarFit && window.CarFit.panelOf ? window.CarFit.panelOf(v, sl, w, partly, hd) : null);
   function filesFor(G, car, p, others, tier) {
     const v = car.v, mods = Object.assign({}, p.mods), clear = new Set(p.clear), missing = [], far = [];
     for (const {part, wheel, quiet} of p.other) {
@@ -237,7 +250,11 @@
         files.push({key: file + (w ? '|wheel' : '|fit'), file, size: f.src.size, role: w ? 'wheel' : f.role, siren: false, part, slot: wheel ? 'rims' : d.v.slotNames[d.slot] || '', fit: w ? 'wheel' : 'bones', guide});
       }
     }
-    return {files, spots, hidden: asm.hidden, paint: asm.paint, tier: asm.tier,
+    // 2026-12-16 (fit check): the factory panels inside the body that a part of another place replaces (panelsOf)
+    const panels = [];
+    // only for parts of OTHER cars (join, review item 3): the car's own options are drawn as the game's files have them
+    for (const {wheel, d} of far) if (!wheel && d.slot) panels.push(panelOf(v, d.slot, '', car.partly, asm.hdBody));
+    return {files, spots, hidden: asm.hidden, paint: asm.paint, tier: asm.tier, hash: car.hash, panels: panels.filter(x => x && (x.bones.size || (x.nodes && x.nodes.size) || x.whole.size)),
       missing: [...p.bare, ...p.picked.filter(x => missing.includes(x) || asm.missing.includes(x))], bytes: files.reduce((a, f) => a + (f.size || 0), 0)};
   }
 
@@ -503,7 +520,18 @@
         let done = 0;
         const recs = new Map();
         onProgress?.(0, total);
-        await Promise.all(all.map(async f => { recs.set(f, await this.rec(f, stats, signal)); onProgress?.(++done, total); }));
+        // 2026-12-16: at most 6 files at a time, and a file whose request was refused is asked again twice (a busy PC: the engine's
+        // queue of connections is short, and 40 requests at once ended in "The 3D view is not available right now")
+        const once = async f => {
+          for (let i = 0; ; i++) {
+            try { return await this.rec(f, stats, signal); } catch (e) {
+              if (signal.aborted || (e && (e.name === 'AbortError' || e.code === 'none' || e.code === 'missing')) || i >= 2) throw e;
+              await new Promise(ok => setTimeout(ok, 500 * (i + 1) * (i + 1)));
+            }
+          }
+        };
+        const queue = [...all];
+        await Promise.all(Array.from({length: Math.min(6, queue.length)}, async () => { while (queue.length) { const f = queue.shift(); recs.set(f, await once(f)); onProgress?.(++done, total); } }));
         if (signal.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError'});
         const same = this.carId === carId && this.vehicle && this.tierNow === p.tier;
         // the body first: the others hang on its bones
@@ -519,6 +547,29 @@
           freeRec({obj});
           if (signal.aborted) throw Object.assign(new Error('aborted'), {name: 'AbortError'});
         }
+        // 2026-12-16 (fit check): a joint the part hangs on that neither the body nor the guide has: from engine/neon/car_geometry.json
+        // (where any own part file of this car has it); none there either: drawn at the car's middle (chassis) as the game's rule
+        // says (Save Garage viewer3d.js fitForeign), and the fit check names it (noMount)
+        const J = ((((window.CarFit || {}).geo || {}).cars || {})[p.hash] || {}).J || {}, lost = new Set();
+        this.lostJoints = new Map();
+        for (const f of all) {
+          const r = recs.get(f);
+          if (f.fit !== 'bones') continue;
+          if (!r.raw) { if (r.lostJ && r.lostJ.length) { lost.add(f.part); this.lostJoints.set(f.part, r.lostJ); } continue; }
+          const used = usedBones(r.raw);
+          r.lostJ = [];
+          for (const b of used) {
+            let up = b.parent, top = true;
+            for (; up; up = up.parent) if (used.has(up)) { top = false; break; }
+            if (!top || rig.at.has(b.name)) continue;
+            const j = J[b.name];
+            if (j) { const m = new THREE.Matrix4(); if (j.length >= 12) m.set(j[3], j[6], j[9], j[0] / 100, j[4], j[7], j[10], j[1] / 100, j[5], j[8], j[11], j[2] / 100, 0, 0, 0, 1); else m.makeTranslation(j[0] / 100, j[1] / 100, j[2] / 100); rig.at.set(b.name, m); }
+            else { lost.add(f.part); r.lostJ.push(b.name); this.lostJoints.set(f.part, [...(this.lostJoints.get(f.part) || []), b.name]); }
+          }
+          // where the part sits on its own car (the fit check's "made for the middle" test)
+          if (!r.home) { const h = bake(r.raw, {at: new Map(), up: new Map()}, false), bx = new THREE.Box3(); h.obj.traverse(o => { if (o.isMesh) { bx.union(o.geometry.boundingBox); o.geometry.dispose(); } }); r.home = bx.isEmpty() ? null : [bx.min.x, bx.min.y, bx.min.z, bx.max.x, bx.max.y, bx.max.z]; }
+        }
+        this.noMount = [...lost];
         for (const f of [...raw, ...all.filter(x => x.role !== 'body')]) {
           const r = recs.get(f);
           if (!r.raw) continue;
@@ -548,18 +599,19 @@
           obj.userData.sgRole = f.role; obj.userData.sgSiren = !!f.siren; obj.userData.c3Part = f.part;
           this.dressUp(obj, f.role);
           car.add(obj);
-          this.kids.set(k, {obj, f});
+          this.kids.set(k, {obj, f, home: r.home || null});
           fresh.push(obj);
         }
         this.trim(new Set(recs.values()));
         this.hideNodes(p.hidden);
-        this.ride(p.ride);
+        this.hidePanels(p.panels);
         this.unseen = this.finish(p.finish);
         this.coat(p.coat); if (this.alone) this.only(true);
         this.setPaint(this.colour || p.paint, false);
         this.carPaint = p.paint;
         this.swing();
         this.thin(kind);
+        this.stance(p.stance, p.ride);
         this.filter(car);
         if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = true;
         this.findSirens();
@@ -607,7 +659,66 @@
         }
       }
       // ---- how high the car stands: everything but the wheels goes down or up
-      ride(y) { this.rideY = y || 0; for (const {obj, f} of this.kids.values()) obj.position.y = f.role === 'wheel' ? 0 : y || 0; }
+      ride(y) { this.stance(null, y); }
+      // ---- the stance (2026-12-16, Trial; ui/car-stance.js amounts): s = {front, rear: {raise, size, rim, width, spacing, offset
+      // (metres; size = the tyre's radius, rim = the rim as a share of the tyre), camber (radians, + = the top of the wheel in)}}.
+      // Each wheel grows, widens, moves out and leans about the spot where it stands on the ground, so it stays on the ground;
+      // the body goes up or down by each axle's height and by how much its wheels grew, and tilts when front and rear differ.
+      // Without s: y metres for the whole body, as before. The wheels' own pieces keep their place (position, scale: thin) under
+      // this: each one's matrix is the stance's times its own
+      stance(s, y) {
+        const car = this.vehicle && this.vehicle.root;
+        if (!car) return;
+        const S = s || {front: {raise: y || 0}, rear: {raise: y || 0}}, axle = c => (c[1] === 'f' ? 'front' : 'rear');
+        const corners = {}, M4 = () => new THREE.Matrix4(), V3 = (a, b, c) => new THREE.Vector3(a, b, c), X = V3(1, 0, 0);
+        for (const {obj, f} of this.kids.values()) {
+          obj.position.set(0, 0, 0); obj.quaternion.identity();
+          if (f.role !== 'wheel') continue;
+          const rim = /^rims/.test(f.slot || '') || f.fit === 'wheel';
+          obj.traverse(o => {
+            const c = o.isMesh && o.userData.c3Corner;
+            if (!c) return;
+            const t = o.userData.c3Far || o;                              // another car's wheel moves as its group
+            const k = corners[c] ||= {list: new Map(), all: new THREE.Box3(), rim: new THREE.Box3()};
+            if (!k.list.has(t)) { t.matrixAutoUpdate = false; t.matrix.compose(t.position, t.quaternion, t.scale); k.list.set(t, rim); }
+            k.meshes = (k.meshes || []).concat([[o, rim]]);
+          });
+        }
+        car.updateMatrixWorld(true);
+        const inv = car.matrixWorld.clone().invert(), b = new THREE.Box3();
+        for (const k of Object.values(corners)) for (const [o, rim] of k.meshes) {
+          b.copy(o.geometry.boundingBox).applyMatrix4(M4().multiplyMatrices(inv, o.matrixWorld));
+          k.all.union(b); if (rim) k.rim.union(b);
+        }
+        // the lowest point of the body over the lowest of the wheels, both at the car's own height: how far it can go down
+        let low = Infinity, ground = Infinity;
+        for (const {obj, f} of this.kids.values()) if (f.role !== 'wheel' && f.role !== 'decal') obj.traverse(o => { if (o.isMesh && o.visible && o.geometry.boundingBox) { b.copy(o.geometry.boundingBox).applyMatrix4(M4().multiplyMatrices(inv, o.matrixWorld)); low = Math.min(low, b.min.y); } });
+        for (const k of Object.values(corners)) ground = Math.min(ground, k.all.min.y);
+        this.gap = Number.isFinite(low) && Number.isFinite(ground) && low > ground ? low - ground : null;
+        const lift = {front: [], rear: []}, at = {front: [], rear: []};
+        for (const [c, k] of Object.entries(corners)) {
+          if (k.all.isEmpty()) continue;
+          const a = S[axle(c)] || {}, C = k.all.getCenter(V3()), R = (k.all.max.y - k.all.min.y) / 2, W = Math.max(k.all.max.x - k.all.min.x, 1e-3), side = Math.sign(C.x);
+          const kk = Math.max(0.3, (R + (a.size || 0)) / Math.max(R, 1e-3)), kw = Math.max(0.3, (W + (a.width || 0)) / W);
+          const Dr = k.rim.isEmpty() ? 0 : k.rim.max.y - k.rim.min.y, kr = Dr && a.rim ? THREE.MathUtils.clamp((Dr + (a.rim || 0) * 2 * R) / Dr, 0.3, 2 * R * 0.97 / Dr) : 1;
+          const up = R * (kk - 1), out = side * ((a.spacing || 0) + (a.offset || 0)), lean = side * (a.camber || 0), P = V3(C.x, k.all.min.y, C.z);
+          lift[axle(c)].push(up); at[axle(c)].push(C.z);
+          for (const [t, rim] of k.list) {
+            const m = M4().makeTranslation(-C.x, -C.y, -C.z);
+            m.premultiply(M4().makeScale(kw, kk * (rim ? kr : 1), kk * (rim ? kr : 1))).premultiply(M4().makeTranslation(C.x, C.y + up, C.z));
+            m.premultiply(M4().makeTranslation(-P.x, -P.y, -P.z)).premultiply(M4().makeRotationZ(lean)).premultiply(M4().makeTranslation(P.x + out, P.y, P.z));
+            t.matrix.compose(t.position, t.quaternion, t.scale).premultiply(m);
+          }
+        }
+        const mean = l => (l.length ? l.reduce((x, v) => x + v, 0) / l.length : 0);
+        const zf = at.front.length ? mean(at.front) : mean(at.rear), zr = at.rear.length ? mean(at.rear) : zf;
+        const yf = (S.front?.raise || 0) + mean(lift.front.length ? lift.front : lift.rear), yr = (S.rear?.raise || 0) + mean(lift.rear.length ? lift.rear : lift.front);
+        const phi = zf === zr ? 0 : -Math.atan((yf - yr) / (zf - zr)), zm = (zf + zr) / 2, q = new THREE.Quaternion().setFromAxisAngle(X, phi);
+        const P = V3(0, 0, zm), pos = P.clone().sub(P.clone().applyQuaternion(q)).add(V3(0, (yf + yr) / 2, 0));
+        for (const {obj, f} of this.kids.values()) if (f.role !== 'wheel') { obj.quaternion.copy(q); obj.position.copy(pos); }
+        this.rideY = (yf + yr) / 2; this.stanceNow = S;
+        car.updateMatrixWorld(true);
+      }
       // ---- the finishes. list: [{place, part, name, picked}] (car3dHost). What was picked and can't be drawn comes back: [part]
       finish(list) {
         this.unfinish();
@@ -688,6 +799,44 @@
         const off = new Set((list || []).map(n => THREE.PropertyBinding.sanitizeNodeName(String(n))));
         for (const {obj, f} of this.kids.values()) if (f.role === 'body') each(obj, o => { o.visible = !o.userData.c3Node.some(n => off.has(n)); });
       }
+      // 2026-12-16 (fit check): the factory panel a new part replaces, where it is part of the body: its triangles go (filesFor
+      // panels; the manifest's hides_partly and hdcar.hides). this.panelBox: {place: the box of what went}, the car's own panel
+      hidePanels(list) {
+        this.panelBox = {};
+        for (const {obj, f} of this.kids.values()) if (f.role === 'body') each(obj, o => {
+          const g0 = o.userData.c3Full || o.geometry;
+          if (o.userData.c3Full) { o.geometry.dispose(); o.geometry = g0; delete o.userData.c3Full; }
+          const hit = (list || []).filter(P => P.whole.size && o.userData.c3Node.some(n => P.whole.has(n)) || (P.nodes ? o.userData.c3Node.some(n => P.nodes.has(n)) : P.any));
+          if (!hit.length || !g0.index) return;
+          const ix = g0.index.array, bone = g0.userData.bone, names = g0.userData.names || [], keep = [], pos = g0.attributes.position;
+          const hashOf = new Map(), hb = b => { let x = hashOf.get(b); if (x === undefined) hashOf.set(b, x = joaat(names[b] || '')); return x; };
+          const v = new THREE.Vector3();
+          for (let t = 0; t + 2 < ix.length; t += 3) {
+            const P = hit.find(Q => !Q.bones.size || (bone && Q.bones.has(hb(bone[ix[t]]))));
+            if (!P) { keep.push(ix[t], ix[t + 1], ix[t + 2]); continue; }
+            const b = this.panelBox[P.slot] ||= new THREE.Box3();
+            for (let k = 0; k < 3; k++) b.expandByPoint(v.fromBufferAttribute(pos, ix[t + k]));
+          }
+          if (keep.length === ix.length) return;
+          const g = new THREE.BufferGeometry();
+          for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a);
+          g.setIndex(new THREE.BufferAttribute(g0.index.count > 65535 || pos.count > 65535 ? Uint32Array.from(keep) : Uint16Array.from(keep), 1));
+          g.userData = Object.assign({}, g0.userData, {sgCached: false});
+          if (keep.length) tight(g); else { g.boundingBox = g0.boundingBox.clone(); g.boundingSphere = g0.boundingSphere.clone(); }
+          o.userData.c3Full = g0; o.geometry = g;
+        });
+      }
+      // the triangles of what is shown, in car space (metres, 9 numbers a triangle): kids -> Float32Array (the fit check)
+      trisOf(kids) {
+        const car = this.vehicle.root, list = [];
+        car.updateMatrixWorld(true);
+        let n = 0;
+        for (const {obj} of kids) obj.traverse(o => { if (o.isMesh && o.geometry.index && shown(o, car)) { list.push(o); n += o.geometry.index.count; } });
+        const out = new Float32Array(n * 3), v = new THREE.Vector3();
+        let k = 0;
+        for (const o of list) { const ix = o.geometry.index.array, P = o.geometry.attributes.position; for (let i = 0; i < ix.length; i++) { v.fromBufferAttribute(P, ix[i]).applyMatrix4(o.matrixWorld); out[k++] = v.x; out[k++] = v.y; out[k++] = v.z; } }
+        return out;
+      }
       // another car's wheels on this car's wheel places: each corner's own side, moved there and made as big
       wheels(r, spots) {
         const out = new THREE.Group(), have = Object.keys(r.corners), V3 = () => new THREE.Vector3();
@@ -751,8 +900,18 @@
         const b = new THREE.Box3(), x = new THREE.Box3();
         const turned = this.open > 0;
         if (turned) { const was = this.open; this.open = 0; this.swing(); car.updateMatrixWorld(true); this.open = was; }
-        for (const {obj, f} of this.kids.values()) if (f.role !== 'decal') obj.traverse(o => { if (o.isMesh && shown(o, car)) b.union(x.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); });
+        // 2026-12-16 (fit check): the floor is the lowest point of the car's own tyres, as in the game and Save Garage's Showroom
+        // (viewer3d.js ground): a part that hangs lower goes through the floor, it no longer pulls the floor down under the car
+        let ground = Infinity;
+        for (const {obj, f} of this.kids.values()) if (f.role !== 'decal') obj.traverse(o => {
+          if (!o.isMesh || !shown(o, car)) return;
+          x.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+          b.union(x);
+          if (f.role === 'wheel' && x.min.y < ground) ground = x.min.y;
+        });
         if (turned) { this.swing(); car.updateMatrixWorld(true); }
+        if (Number.isFinite(ground) && !b.isEmpty()) b.min.y = ground;
+        this.ground = Number.isFinite(ground) ? ground : null;
         this.box = b;
         this.size = b.getSize(new THREE.Vector3()); this.centre = b.getCenter(new THREE.Vector3());
       }
@@ -1262,7 +1421,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
         if (!mine()) return {ok: false};
         // the small files first, then the sharp ones in their place; at once the sharp ones when this car has them on the stage
         // or in memory already
-        const ask = tier => { const f = filesFor(G, car, p, others, tier); return f && Object.assign(f, {finish: look.finish || [], ride: rideOf(look.ride), coat: look.coat || ''}); }, idOf = tier => car.hash + (car.v.hdcar && tier === 'hd' ? 'h' : '');
+        const ask = tier => { const f = filesFor(G, car, p, others, tier); return f && Object.assign(f, {finish: look.finish || [], ride: rideOf(look.ride), stance: look.stance && window.CarStance ? window.CarStance.amounts(look.stance.now, look.stance.factory) : null, coat: look.coat || ''}); }, idOf = tier => car.hash + (car.v.hdcar && tier === 'hd' ? 'h' : '');
         const sharp = this.opt.quality === 'sharp' && !this.noSharp.has(car.hash) ? ask('hd') : null, on = this.carNow === car.hash;
         const steps = !sharp ? [ask('web')] : (on && this.v.tierNow === 'hd') || this.v.has(sharp, idOf('hd')) ? [sharp] : [ask('web'), sharp];
         if (!on) { this.root.classList.toggle('is-shown', false); this.shown = false; this.$('.s3d-veil p').textContent = this.W.loading; }
@@ -1288,6 +1447,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
           else if (!i && again && look.whole && this.viewName !== 'front') this.view('front');
           this.marks();
           this.note([...f.missing, ...this.v.unseen], look.names, p.differs, look.place);
+          void this.fitCheck(car, f);
           this.shown = true;
           this.root.classList.add('is-shown');
           this.root.classList.toggle('is-more', i + 1 < steps.length);   // the sharp one is on its way: only the thin line shows it
@@ -1310,6 +1470,37 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
         this.fail(reason);
         return {ok: false, reason};
       } finally { if (n === this.seq) { clearTimeout(this.slowT); this.root.classList.remove('is-slow', 'is-more'); } }
+    }
+    // 2026-12-16 (fit check, Trial): where each part of another car on the stage really sits (ui/carfit.js), after it is drawn,
+    // one part at a time with a pause between, never in the way of the page. Emits 'fit' {hash, id, parts: [{part, place, j, m}]};
+    // the verdicts are kept on this PC (localStorage astra.carfit.v1, CarFit.remember)
+    async fitCheck(car, files) {
+      const CF = window.CarFit, v = this.v, n = this.fitSeq = (this.fitSeq || 0) + 1;
+      if (!CF || !v || !v.vehicle) return;
+      const kids = [...v.kids.values()], parts = new Map(), out = [], rest = () => new Promise(ok => setTimeout(ok, 0));
+      for (const k of kids) if (k.f.fit === 'bones' && !(v.noMount || []).includes(k.f.part)) { if (!parts.has(k.f.part)) parts.set(k.f.part, []); parts.get(k.f.part).push(k); }
+      const slotOf = w => (((files && files.files) || []).find(x => x.part === w) || {}).slot || '';
+      // not drawn: no mount when the joints this car is known to have lack them all, else not known (its files are not here)
+      for (const w of v.noMount || []) { const js = (v.lostJoints && v.lostJoints.get(w)) || [], no = js.length > 0 && js.every(n => CF.lacks && CF.lacks(car.hash, n)); out.push({part: w, place: slotOf(w), j: no ? {v: 'off', why: 'noMount'} : {v: 'unknown', why: 'notChecked'}, joints: js}); }
+      if (parts.size) {
+        await rest();
+        if (n !== this.fitSeq || this.disposed) return;
+        const body = {tris: v.trisOf(kids.filter(k => k.f.role !== 'wheel' && k.f.role !== 'decal' && k.f.fit !== 'bones'))}, ride = v.rideY || 0;
+        const geoP = ((((CF.geo || {}).cars || {})[car.hash] || {}).P) || {};
+        for (const [w, list] of parts) {
+          await rest();
+          if (n !== this.fitSeq || this.disposed) return;
+          const place = list[0].f.slot || '', pb = (v.panelBox || {})[place], gp = geoP[place];
+          const own = pb && !pb.isEmpty() ? [pb.min.x, pb.min.y + ride, pb.min.z, pb.max.x, pb.max.y + ride, pb.max.z] : gp ? gp.map((x, i) => x / 100 + (i % 3 === 1 ? ride : 0)) : null;
+          const home = list.find(k => k.home)?.home || null;
+          const m = CF.measure({pts: v.trisOf(list), place, home: home && home.map((x, i) => x + (i % 3 === 1 ? ride : 0))}, body, own ? {box: own} : null, {ground: v.ground});
+          out.push({part: w, place, m, j: CF.judge(m)});
+        }
+      }
+      if (n !== this.fitSeq || this.disposed) return;
+      for (const x of out) CF.remember?.(car.hash, x.part, x.j);
+      this.fit = out;
+      this.emit('fit', {hash: car.hash, id: car.id, parts: out, focus: (this.look && this.look.focus) || ''});
     }
     busy(done, total) {
       this.$('.s3d-bar i').style.width = `${Math.round(100 * done / Math.max(1, total))}%`;
@@ -1601,5 +1792,8 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
 
   window.Car3D = {words, plan, filesFor, finishOf, rideOf, modules, carOf, donorOf, settings, on, has3d, html, after, action, placeView, newPick, _page: P, _show: Stage.prototype.show,
     mount(el, opts) { return new Stage(el, opts); },
+    // the Stance card (ui/car-stance.js): its picks on the car at once while a slider moves, and how far the body can go down (cm)
+    stance(stage, now, factory) { const v = stage && stage.v; if (!v || !v.vehicle || !window.CarStance) return false; v.stance(window.CarStance.amounts(now, factory)); v.measure(); v.floorDraw(); if (v.renderer && v.renderer.shadowMap.enabled) v.renderer.shadowMap.needsUpdate = true; v.render(); return true; },
+    groundGap(stage, hash) { const g = stage && stage.v && stage.v.gap; return g > 0 && (!hash || stage.carNow === hash) && stage.v.carId && String(stage.v.carId).startsWith(stage.carNow) ? Math.round(g * 100) : null; },
     forget() { cars.clear(); donors.clear(); if (MODS) MODS.then(m => m.Room.forget(), () => {}); }};
 })();

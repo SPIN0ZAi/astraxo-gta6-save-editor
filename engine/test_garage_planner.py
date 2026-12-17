@@ -38,15 +38,35 @@ for f in saves:
         continue
     before = spots(gm)
     free = [(g['g'], k) for g in gm for k in range(g['spots']) if str(k) not in g['cars']]
-    cars = list(before.items())
-    car, (home_g, home_k) = cars[0]
-    tgt = next((x for x in free if x[0] != home_g), None)
-    if tgt:
-        after = spots(nv.garage_map(st_of(run(b, row[0], [{'g': car, 'to': tgt[0], 'k': tgt[1]}]))))
-        check(after.get(car) == tgt, f.name + ': moved to a free spot')
-        check(all(after[c] == p for c, p in before.items() if c != car), f.name + ': the other cars stay')
-    if len(cars) >= 2:
-        (c1, p1), (c2, p2) = cars[0], cars[-1]
+    # 1.2.7 (Save Garage MOVING CARS, PS5 test on its pull request #171: a swap between two garages lost a car): a car
+    # moves only inside its own garage, and never one move_why names (out of its garage, an aircraft or military vehicle)
+    why = {c['g']: c.get('moveWhy') for c in nv.my_cars(st_of(b))}
+    cars = [(c, p) for c, p in before.items() if not why.get(c)]
+    held = {(g['g'], k) for g in gm for k in g.get('held', [])}
+    for c, (home_g, home_k) in cars:
+        tgt = next((x for x in free if x[0] == home_g and x not in held), None)
+        far = next((x for x in free if x[0] != home_g and x not in held), None)
+        if far:
+            try:
+                run(b, row[0], [{'g': c, 'to': far[0], 'k': far[1]}]); check(False, f.name + ': a move into another garage refused')
+            except money.SaveError as e:
+                check('other_garage' in str(e), f.name + ': a move into another garage refused (%s)' % e)
+        if tgt:
+            after = spots(nv.garage_map(st_of(run(b, row[0], [{'g': c, 'to': tgt[0], 'k': tgt[1]}]))))
+            check(after.get(c) == tgt, f.name + ': moved to a free spot of its own garage')
+            check(all(after[x] == p for x, p in before.items() if x != c), f.name + ': the other cars stay')
+            break
+    for c, w in why.items():
+        if w and c in before:
+            k = next((x for x in free if x[0] == before[c][0]), None)
+            if k:
+                try:
+                    run(b, row[0], [{'g': c, 'to': k[0], 'k': k[1]}]); check(False, f.name + ': a car the planner may not move is refused')
+                except money.SaveError as e:
+                    check(w in str(e), f.name + ': a car the planner may not move is refused (%s)' % e)
+    pair = next(((a, bb) for i, a in enumerate(cars) for bb in cars[i + 1:] if a[1][0] == bb[1][0]), None)
+    if pair:
+        (c1, p1), (c2, p2) = pair
         data = run(b, row[0], [{'g': c1, 'to': p2[0], 'k': p2[1]}, {'g': c2, 'to': p1[0], 'k': p1[1]}])
         after = spots(nv.garage_map(st_of(data)))
         check(after.get(c1) == p2 and after.get(c2) == p1, f.name + ': two cars swapped')
@@ -76,7 +96,7 @@ for f in saves:
             continue                                     # a car that is not cleanly one car is refused: try the next
         after = spots(nv.garage_map(st_of(data)))
         check(c_out not in after and len(after) == len(before) - 1, f.name + ': removed car is gone, the others stay')
-        other = next((c for c, p in before.items() if c != c_out and p[0] != before[c_out][0]), None)
+        other = next((c for c, p in cars if c != c_out and p[0] == before[c_out][0]), None)   # 1.2.7: its own garage
         if other:
             data = money.patch(b, [dict(row[0], newValue=1, swap=[c_out], moves=[{'g': other, 'to': before[c_out][0], 'k': before[c_out][1]}])], pol)
             data = data[0] if isinstance(data, tuple) else data
@@ -90,8 +110,15 @@ for f in saves:
         break
     # a new Garage copy into an exact free spot (the last free one, not the first)
     copies = [i for i in money.scan(b)['items'] if i.get('kind') == 'car' and i['value'] == 0]
-    if copies and len(free) >= 2:
-        want = free[-1]
+    ok_free = [x for x in free if x not in held]      # 1.2.7: a spot another car still names takes no copy
+    for x in [x for x in free if x in held][:1] if copies else []:
+        try:
+            money.patch(b, [dict(copies[0], newValue=1, spot={'to': str(x[0]), 'k': x[1]})])
+            check(False, f.name + ': a copy into a spot another car names is refused')
+        except money.SaveError as e:
+            check('spot_taken' in str(e) or 'garage_full' in str(e), f.name + ': a copy into a spot another car names is refused (%s)' % e)
+    if copies and len(ok_free) >= 2:
+        want = ok_free[-1]
         try:
             data = money.patch(b, [dict(copies[0], newValue=1, spot={'to': str(want[0]), 'k': want[1]})])
             data = data[0] if isinstance(data, tuple) else data
@@ -101,7 +128,7 @@ for f in saves:
         except money.SaveError as e:
             check(False, f.name + ': new car in a chosen spot (%s)' % e)
         try:
-            money.patch(b, [dict(copies[0], newValue=1, spot={'to': str(cars[0][1][0]), 'k': cars[0][1][1]})])
+            money.patch(b, [dict(copies[0], newValue=1, spot={'to': str(list(before.items())[0][1][0]), 'k': list(before.items())[0][1][1]})])
             check(False, f.name + ': a chosen spot that is taken is refused')
         except money.SaveError as e:
             check('spot_taken' in str(e), f.name + ': a chosen spot that is taken is refused (%s)' % e)

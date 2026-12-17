@@ -1,0 +1,35 @@
+/* Free key · Save Garage by NotHGM (ui/sgkey.js), 2026-12-17: the switch in the GarlicSaves card of the 232 px left column. */
+.sgk{flex:1 1 100%;display:grid;gap:8px;min-width:0;padding-top:8px;border-top:1px solid var(--line)}
+.side-card>.sgk:first-child{padding-top:0;border-top:0}
+.sgk-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sgk-switch{display:inline-flex;align-items:center;gap:9px;padding:2px 0;border:0;background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer;min-width:0}
+.sgk-switch:disabled{cursor:not-allowed;opacity:.55}
+.sgk-switch:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:var(--r-pill)}
+.sgk-track{position:relative;flex:0 0 auto;width:38px;height:22px;border-radius:var(--r-pill);background:var(--tile-2);border:1px solid var(--line-2);transition:background .2s,border-color .2s}
+.sgk-knob{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--muted);transition:transform .2s,background .2s}
+.sgk-switch[aria-pressed="true"] .sgk-track{background:var(--good-soft);border-color:rgba(77,240,174,.45)}
+.sgk-switch[aria-pressed="true"] .sgk-knob{transform:translateX(16px);background:var(--good)}
+.sgk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sgk-trial{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--amber);border:1px solid rgba(255,200,87,.35);border-radius:var(--r-pill);padding:1px 7px}
+.sgk-status{display:grid;gap:6px;min-width:0;font-size:12.5px;line-height:1.4}
+.sgk-status .chip{justify-self:start}
+.sgk-status small{font-size:12px}
+.sgk-now{display:flex;align-items:flex-start;gap:8px}
+.sgk-now b{font-weight:600;font-size:12.5px;line-height:1.35}
+.sgk-spin{flex:0 0 auto;width:13px;height:13px;margin-top:2px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--cyan);animation:sgk-spin .9s linear infinite}
+@keyframes sgk-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sgk-spin{animation:none;border-top-color:var(--line-2);background:var(--cyan-soft)}.sgk-track,.sgk-knob,.sgk-bar i{transition:none}}
+.sgk-bar{height:6px;border-radius:var(--r-pill);background:var(--tile-2);overflow:hidden}
+.sgk-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--cyan),var(--good));transition:width .4s}
+.sgk-pct{color:var(--muted)}
+.sgk-sign{display:grid;gap:6px;padding:8px;border-radius:var(--r-md);background:var(--info-soft);border:1px solid var(--line-2)}
+.sgk-sign b{font-size:12.5px}
+.sgk-code{justify-self:start;font-size:17px;font-weight:700;letter-spacing:.08em;padding:3px 9px;border-radius:var(--r-sm);background:var(--tile-3);color:var(--ink);user-select:all}
+.sgk-sign .small-btn{justify-self:start}
+.sgk-err{margin:0;display:grid;gap:4px;color:var(--warn);font-size:12.5px}
+.sgk-err small{color:var(--muted);font-size:11px;word-break:break-word}
+.sgk-steps{margin:0;padding-left:18px;display:grid;gap:3px;font-size:12px;color:var(--ink-2)}
+.sgk-how summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.sgk-how[open] summary{margin-bottom:6px}
+.sgk-by{justify-self:start;color:var(--muted)}
+.sgk-by b{font-size:12px;font-weight:600;color:var(--ink-2)}

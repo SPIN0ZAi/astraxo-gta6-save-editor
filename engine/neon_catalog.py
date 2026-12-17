@@ -81,7 +81,9 @@ BODY_SET_MIN = 13                           # Neon Tide outfit_summary: more tha
 SHIP_ONLYMOISTIES = True
 # Sources whose words ship. DurtyFree's licence (vehicle classes, garment cuts) is still an owner question: its words
 # here are plain facts of the game data (Super, Sports, slim fit ...).
-NAME_SOURCES_OK = {'neon', 'id', 'community', 'save', 'durtyfree'}
+# allcars (2026-12-16): 'game' = the game's own text and vehicle data (tools/vehicle_names.py: Save Garage's game-text
+# tables, gta6-hash-database by NotHGM, MIT): facts of the game, as 'save'
+NAME_SOURCES_OK = {'neon', 'id', 'community', 'save', 'durtyfree', 'game'}
 # Guns: the kit sources and which of them carry a Trial badge are the writer's (neon_weapons KIT_SOURCES, TRIAL_SOURCES,
 # kit_for, part_options, finishes_of): one rule for what the editor builds and what the page calls a trial.
 

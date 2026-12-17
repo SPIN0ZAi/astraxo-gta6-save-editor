@@ -206,7 +206,14 @@ def one(b, tag):
         check(pv['ok'] and abs(pv['overall']['percent'] if isinstance(pv['overall'], dict) and 'percent' in pv['overall'] else 0) >= 0
               and {x['key']: x['percent'] for x in pv['lines']} == {k: v.get('percent') for k, v in after.items()},
               tag + ': the preview shows what is written')
-        check(not (set(C.reapply(nb)) - {'shootingranges'}), tag + ': nothing left to apply again', C.reapply(nb))
+        # 1.2.7: the page offers Apply again for the stunt ticks and the range rewards too (no line of their own, so not in
+        # the all-at-once pick): offered here, and after them nothing is left
+        again = C.reapply(nb)
+        check(not (set(again) - {'shootingranges', 'stuntTicks', 'rangeRewards'}), tag + ': nothing left to apply again', again)
+        extra = {k: again[a]['choice'] for k, a in (('stunts', 'stuntTicks'), ('rangeRewards', 'rangeRewards')) if a in again}
+        if extra:
+            nb2, _ = C.apply(nb, extra)
+            check(not (set(C.reapply(nb2)) - {'shootingranges'}), tag + ': after the stunt ticks and range rewards nothing is left to apply again', C.reapply(nb2))
         print('%s %.0f s, +%d bytes, %s' % (tag, time.time() - T0, len(nb) - len(b), pv['overall']), flush=True)
     except money.SaveError as e:
         check(False, tag + ': all at once applies', (str(e), getattr(e, 'part', ''), getattr(e, 'detail', '')))
@@ -226,8 +233,13 @@ def refusals(b):
             'weapons never seen': {'compendium': {'groups': ['weapons'], 'unverified_ok': True}},
             'a compendium with no group': {'compendium': {'ids': ['df411a45']}},
             'vehicles held back': {'vehicles': {'count': 'all', 'held': True}},
-            'card sets left one short': {'collectibles': {'categories': ['cards'], 'card_items': 'give', 'card_character': 'lucia',
-                                                          'cards': 'sets_but_one', 'experimental': ['cardsets']}},
+            # 1.2.7: card sets left one short are offered (test_completion_127); without their experiment or pocket, not
+            'card sets left one short without their experiment': {'collectibles': {'categories': ['cards'], 'card_items': 'give', 'card_character': 'lucia',
+                                                                                  'cards': 'sets_but_one'}},
+            'card sets left one short without the pocket': {'collectibles': {'categories': ['cards'], 'card_items': 'skip',
+                                                                            'cards': 'sets_but_one', 'experimental': ['cardsets']}},
+            'card sets without the cards': {'collectibles': {'categories': ['magazines'], 'card_items': 'give', 'card_character': 'lucia',
+                                                            'cards': 'sets_but_one', 'experimental': ['cardsets']}},
             'an experiment that is not offered': {'collectibles': {'categories': ['cards'], 'card_items': 'skip',
                                                                    'experimental': ['cardsets']}},
             'activity extras': {'activities2': {'lines': ['pool'], 'extras': ['unlocks']}}, 'cheat trackers': {'cheats': {'trackers': 'all'}},
@@ -534,7 +546,11 @@ keys = sorted(found)
 random.Random(int(ARG.get('seed', 7))).shuffle(keys)
 keys = [k for k in sorted(found) if any(k.startswith(x) for x in ONLY)] if ONLY else keys[:int(ARG.get('saves', 8))]
 check(bool(keys), 'there are saves to test on')
-check(set(C.PICKS) <= set(savedit.COMPLETION_KEYS), 'every part offered is one of his')
+# 1.2.7: 'encounters' is his part of 1.58.0 on (savedit 1.63.1 COMPLETION_KEYS); our savedit is 1.57.0's, so
+# completion._encounters runs his encounters.apply itself
+from sgx import encounters as _enc  # noqa: E402
+check(set(C.PICKS) <= set(savedit.COMPLETION_KEYS) | {'encounters'} and callable(_enc.apply) and 'encounters' not in savedit.COMPLETION_KEYS,
+      'every part offered is one of his')
 for i, h in enumerate(keys):
     data = found[h].read_bytes()
     if '--only-together' not in sys.argv:

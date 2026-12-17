@@ -326,8 +326,11 @@ def main():
                                                     and isinstance(c.args[0], ast.List) and len(c.args[0].elts) > 1
                                                     and [getattr(e, 'value', None) for e in c.args[0].elts[:2]] == ['poc.dt_local_saves', 'import']
                                                     for c in ast.walk(f)))
-    check(imp == ['_import_slot', 'job_backup_restore', 'job_restore', 'restore_by_content'],
+    check(imp == ['_import_slot', 'job_backup_restore', 'job_restore', 'job_sg_own', 'restore_by_content'],
           'F the other imports into the transfer library: Restore original\'s and My backups\' own', imp)
+    so = funcs['job_sg_own']        # 2026-12-14: a Save Garage download that goes on without it: same guard, before anything is packed
+    check(calls(so, {'uploaded'}) and calls(so, {'uploaded'})[0] < min(calls(so, {'run_tool', 'encrypt', 'restore_by_content'})),
+          'F Send without Save Garage checks the Upload before it packs anything')
     br = funcs['job_backup_restore']
     check(calls(br, {'need_fresh'}) and calls(br, {'need_fresh'})[0] < min(calls(br, {'run_tool', 'job_swap', 'safe_backup'})),
           'F My backups checks need_fresh (it counts the Upload too) before it puts anything back')

@@ -365,6 +365,37 @@ try:
 except OSError as e:
     again = e
 check(got == b'ok' and again is True, 'P4 it answers; once closed, a new one binds the same port at once (a restart)', (got, again))
+s = su.Server(('127.0.0.1', 0), Ok)                      # 2026-12-16: a busy PC: for a moment the server gets to no connection
+waiting, refused, answers = [], None, []
+try:
+    for _ in range(60):                                   # the page asks for some 40 files when it opens
+        c = socket.socket(); c.settimeout(8)
+        try:
+            c.connect(s.server_address)
+        except OSError as e:
+            refused = '%s at connection %d' % (type(e).__name__, len(waiting) + 1); c.close()
+            break
+        waiting.append(c)
+    threading.Thread(target=s.serve_forever, daemon=True).start()      # now it gets to them
+    for c in waiting:
+        c.settimeout(30); c.sendall(b'GET / HTTP/1.0\r\n\r\n')
+    for c in waiting:
+        data = b''
+        while True:
+            part = c.recv(4096)
+            if not part:
+                break
+            data += part
+        answers.append(data[-2:])
+finally:
+    for c in waiting:
+        c.close()
+    if waiting:
+        s.shutdown()
+    s.server_close()
+check(refused is None and answers == [b'ok'] * 60,
+      'P6 a busy moment: 60 connections at once wait for the server and each one is answered (none refused: the page misses no file)',
+      (refused, len(answers)))
 
 # ---- H: the real page server ----
 import app

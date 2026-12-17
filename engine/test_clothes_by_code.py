@@ -8,6 +8,7 @@ import hashlib, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money as M
 import neon_outfits as O
+import npcindex as N
 
 PASS, FAIL = [], []
 def check(ok, name, detail=''):
@@ -52,8 +53,11 @@ check(len([k for k in ids if k != -1]) == 23461, 'clothes_ids.json: 23,461 codes
 TOPS = next(s['slot'] for s in slots if s['group'] == 'Tops')
 listed = {g['item'] for n in (0, 1) for g in O.garment_catalog(n)}
 UNKNOWN = ['93338372', 'c0c41438', 'de83cfed']
-UNKNOWN = [x for x in UNKNOWN if int(x, 16) not in listed and int(x, 16) not in ids]
-KNOWN = next('%08x' % k for k, v in ids.items() if k != -1 and k not in listed and v[3] and v[1] == 'fr1')
+UNKNOWN = [x for x in UNKNOWN if int(x, 16) not in listed and int(x, 16) not in ids and not N.is_npc(int(x, 16))]
+# 2026-12-16: a six.mics.dev code that no NPC list has (an NPC piece is 'npc' now, and refused: below)
+KNOWN = next('%08x' % k for k, v in ids.items() if k != -1 and k not in listed and v[3] and v[1] == 'fr1' and not N.is_npc(k))
+NPC = 'c3eec7e4'                 # 2026-12-16: Dook's jeans, a piece only other characters wear
+check(len(UNKNOWN) == 3, 'the three unknown codes are still in no list', UNKNOWN)
 
 done = 0
 for k, (p, b) in enumerate(saves()):
@@ -85,6 +89,8 @@ for k, (p, b) in enumerate(saves()):
     kk = O.lookup(b, 0, KNOWN)
     check(kk['state'] == 'known' and kk['made'] == 'Lucia' and kk['suggest'] in {s['slot'] for s in slots} and kk['name'], 'a six.mics.dev code: known, with a name and a suggested slot', p)
     check(O.lookup(b, 0, UNKNOWN[0])['state'] == 'unknown', 'a code nobody knows: unknown', p)
+    nk = O.lookup(b, 0, NPC)
+    check(nk['state'] == 'npc' and nk['by'] == ['Dook', 'DWNPLY'] and nk['made'] == 'Jason' and nk['refused'] == 'npc_not_kept', '2026-12-16 an NPC code: npc, who wears it, refused', p)
     # write
     custom = [[UNKNOWN[0], TOPS], [KNOWN, kk['suggest']]]
     ch = {'src': 'garment', 'inv': 0, 'idx': 0, 'value': r['value'], 'newValue': r['value'] + 1 + 2, 'pick': [piece['i']], 'custom': custom}
@@ -111,6 +117,8 @@ for k, (p, b) in enumerate(saves()):
         ([['00000000', TOPS]], 'not_in_catalog', 'code 0'),
         ([[UNKNOWN[0]]], 'not_in_catalog', 'no slot'),
         ([['%08x' % (0x10000000 + x), TOPS] for x in range(51)], 'not_in_catalog', 'more than 50'),
+        ([[NPC, TOPS]], 'npc_not_kept', '2026-12-16 a piece only other characters wear'),
+        ([[UNKNOWN[0], TOPS], [NPC, TOPS]], 'npc_not_kept', '2026-12-16 an NPC piece among other codes: all refused'),
     ]
     for cu, code, why in bad:
         c = dict(ch, pick=[], custom=cu, newValue=r['value'] + len(cu))

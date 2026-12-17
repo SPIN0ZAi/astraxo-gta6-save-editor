@@ -81,8 +81,9 @@ for b in pool:
 sample = good[:4] + early[:2]
 check(len(sample) >= 3 and early, 'saves on this PC to test with (one before Thrillbillies among them)', (len(good), len(early)))
 
-KEYS = {'cats', 'subs', 'tiles', 'outfits', 'now', 'pieces', 'bare', 'tips', 'space', 'states', 'ways'}
-FLAGS = {'code', 'pic', 'guess', 'owned', 'worn', 'story', 'watch', 'trial', 'sg', 'allow', 'name'}
+KEYS0 = {'cats', 'subs', 'tiles', 'outfits', 'now', 'pieces', 'bare', 'tips', 'space', 'states', 'ways'}
+KEYS = KEYS0 | {'collections', 'fit'}            # 2026-12-16 Outfit Studio 2 (test_outfit_catalog.py tests them)
+FLAGS = {'code', 'pic', 'guess', 'owned', 'worn', 'story', 'watch', 'trial', 'sg', 'allow', 'name', 'lay', 'proof'}
 CODES = {None, 'unknown_state', 'unverified_garment', 'unowned_garment', 'hides_outfit', 'garment_dropped', 'story_garment', 'stall_locked', 'hideout_watch'}
 DROPPED = {'%08x' % g for g in garmentdrops.DROPPED}
 OUTFIT = 'cbe62f7c'
@@ -117,8 +118,13 @@ try:
             vs = {v['id']: (t, v) for t in d['tiles'] for v in t['v']}
             check(len(vs) == sum(len(t['v']) for t in d['tiles']) and len({t['k'] for t in d['tiles']}) == len(d['tiles']) and all(t['v'] for t in d['tiles']),
                   'B. %s: %d colours in %d tiles, each in one tile only' % (at, len(vs), len(d['tiles'])))
-            bad = [v['id'] for m in old['models'] for v in m['v'] if v['id'] not in vs
-                   or any(vs[v['id']][1].get(k) != v[k] for k in ('state', 'why')) or any(bool(vs[v['id']][1].get(k)) != v[k] for k in ('owned', 'story', 'watch', 'trial'))]
+            # 2026-12-16 (Outfit Studio 2, fit audit): a piece made on the other body's model the character neither owns nor
+            # wears here (Lucia's nine piercings of Jason's model) is no tile any more, though today's list has it
+            gone9 = {h for h in B.static(nth)['other'] if h not in c['owned']}
+            bad = [v['id'] for m in old['models'] for v in m['v'] if v['id'] not in gone9 and v['id'] not in vs
+                   or v['id'] in vs and (any(vs[v['id']][1].get(k) != v[k] for k in ('state', 'why'))
+                                         or any(bool(vs[v['id']][1].get(k)) != v[k] for k in ('owned', 'story', 'watch'))
+                                         or bool(vs[v['id']][1].get('trial')) != (v['trial'] or v['id'] in B.TWO_SLOTS))]   # two slots: Trial
             check(not bad, 'B. %s: all %d pieces of today are in a tile with the same state, why and flags' % (at, sum(len(m['v']) for m in old['models'])), bad[:5])
             gone = set(tryonpieces.NOT_SHOWN.get(who) or ())                  # 1.57.0: no longer offered, the game drops them
             check(not gone & set(vs), 'B. %s: none of the %d pieces Save Garage 1.57.0 no longer offers is offered' % (at, len(gone)), sorted(gone & set(vs)))
@@ -228,7 +234,7 @@ try:
             check(len(o) == 11 and want == [tuple(x[k] for k in ('slot', 'pos', 'name', 'label', 'flag', 'kits', 'listed', 'empty', 'lock')) for x in o]
                   and [x['slot'] for x in o if not x['listed']] == ['a1205245'] and all(x['worn'] == (x['lock'] == 'worn') for x in o),
                   'D. %s: all 11 outfits in the save\'s order, as the engine reads them' % at)
-            check(d['now'] == {'slot': c['current']['slot'], 'kits': [[k['id'], k['state']] for k in c['current']['kits']],
+            check({k: x for k, x in d['now'].items() if k != 'loose'} == {'slot': c['current']['slot'], 'kits': [[k['id'], k['state']] for k in c['current']['kits']],
                                'over': [{'id': h, 'off': h in c['current']['takeOff']} for h in c['current']['wornElsewhere']]}, 'D. %s: what is worn now' % at)
             check(d['bare'] == dict(OE.BARE[who], flag=0), 'D. %s: the game\'s bare look' % at, d['bare'])
             sp = d['space']
@@ -240,7 +246,8 @@ try:
             check(need <= set(vs) | set(d['pieces']) and not set(vs) & set(d['pieces'])
                   and all(x['name'] and x['cat'] in cats and set(x) >= {'name', 'tone', 'rgb', 'slot', 'place', 'cat', 'sub', 'pic'} for x in d['pieces'].values()),
                   'E. %s: every piece of every outfit is in tiles or pieces, %d of %d in pieces' % (at, len(need & set(d['pieces'])), len(need)), sorted(need - set(vs) - set(d['pieces']))[:5])
-            check(set(d['tips']) == {'mask', 'armour', 'trunk', 'bare'} and all(set(x) <= set(vs) | set(d['pieces']) for x in d['tips'].values())
+            check(set(d['tips']) == {'mask', 'armour', 'trunk', 'bare', 'vest', 'head', 'photo', 'photoLabels'}
+                  and all(set(x) <= set(vs) | set(d['pieces']) for k, x in d['tips'].items() if k not in ('photo', 'photoLabels'))
                   and set(d['tips']['mask']) <= set(d['tips']['trunk']) and d['tips']['mask'] and d['tips']['armour'], 'E. %s: the tips name pieces of this answer' % at)
 finally:
     app._find_slot, app.log = real_find, real_log
@@ -252,7 +259,9 @@ check(all(reasons[k] for k in (None, 'unknown_state', 'unverified_garment', 'uno
       'C. every reason was seen in these saves', dict(reasons))
 check(added and all(n >= 400 and total > 2700 for n, total in added.values()), 'B. more clothes than today: (added, all) %s' % added)
 check(fresh and max(fresh) < 1.0 and max(cached) < 0.2, 'F. the first answer for a save %.2f s at most, a later one %.3f s' % (max(fresh or [9]), max(cached or [9])))
-check(0 < size < 650000, 'F. the added part is %d kB at most' % (size // 1000))
+# 2026-12-16 (Outfit Studio 2): + collections, fit, find words, loose, once, the pieces' why: 620 -> 649 kB on save01 (Lucia),
+# the whole answer the same (1,382 -> 1,379 kB: fewer reasons since part A2)
+check(0 < size < 700000, 'F. the added part is %d kB at most' % (size // 1000))
 
 # G
 cat = {}
@@ -289,7 +298,7 @@ check(tryonpieces.NOT_SHOWN == {'jason': [], 'lucia': ['b9871841', 'fb74931b']} 
       'G. Vicki\'s dancer boots are no try-on piece in Save Garage 1.57.0', tryonpieces.NOT_SHOWN)
 mock = Path(HERE, '..', 'ui', 'mock.js').read_text('utf-8')
 demo = mock[mock.index('function outfitBuilder('):mock.index('window.SaveDemoOutfitStudio =')]
-check(all(k + ':' in demo or k + ',' in demo for k in KEYS), 'G. the demo data has the same keys')
+check(all(k + ':' in demo or k + ',' in demo for k in KEYS0), 'G. the demo data has the same keys (the 2026-12-16 ones: part F)')
 
 # H. 2026-12-12: test B failed on a user's save (save 3 of this PC: Lucia's armour vest aa9decef kept in a locker,
 # slotid_locker_armor_01 1d9bc810, filed under the style's slot 9fd13851). The same on fixed saves of testdata/outfits:

@@ -6,8 +6,8 @@ import hashlib, json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 import app
-from sgx import barber as B
-app._barber_mod()                     # the offer with Jason's 56 more beards (barber_more.py)
+B = app._barber_mod()[0]              # 1.2.7: the Barber the Hair editor runs (engine/sgx161), with Jason's more beards (barber_more.py)
+# and the barber's beards the game wears as other kits (barber_shop.py)
 
 ok = bad = 0
 def check(c, what, detail=''):
@@ -26,7 +26,10 @@ check(len(extra) == 25 and set(extra) <= set(pics) and not set(extra) & (barber 
       and all(k == hashlib.sha256(('game8:' + n).encode()).hexdigest()[:8] for k, n in extra.items()),
       'hair.json extra: 25 Game8 pictures no style is named after, each keyed by its name\'s hash (never an item id)')
 offer_ids = {x['id']: w for w, o in B.OFFER.items() for k in ('style', 'beard') for x in o.get(k, [])}
-check(len(alike) == 70 and all(i in offer_ids and i not in pics and i not in d['same'] and 1 <= len(v) <= 3 and set(v) <= set(pics) for i, v in alike.items()),
+# 1.2.7: four of the 70 (54c2f03c, 29cc4614, ca49803a, 9ce0fb76) are kits a barber beard wears (barber_shop.py), no longer
+# offered on their own: their barber beard has its own picture, or none
+shopworn = {k for o in B.OFFER['jason']['beard'] if o['source'] == 'barber' for k in o.get('pieces') or ()}
+check(len(alike) == 70 and all((i in offer_ids or i in shopworn) and i not in pics and i not in d['same'] and 1 <= len(v) <= 3 and set(v) <= set(pics) for i, v in alike.items()),
       'hair.json alike: 70 styles and beards with no exact picture, each with 1 to 3 pictures of looks it is like', alike)
 folder = os.path.join(here, 'rims', 'hair')
 check(set(os.listdir(folder)) == {f + '.webp' for f in pics} | {'CREDITS.txt'}, 'the folder holds exactly the pictures hair.json names, and CREDITS.txt')
@@ -71,9 +74,9 @@ check('pic' not in ga and [x['name'] for x in ga.get('alike', [])] == ['Circle B
       '/api/barber: the story Goatee gets no picture of its own, but its 2 look-alikes by name (Circle Beard & Goatee, Patchy Horseshoe & Goatee)', ga)
 more = [o for o in B.OFFER['jason']['beard'] if o['source'] == 'more']
 looks = {o['group']: tuple(alike.get(o['id'], ())) for o in more}
-check(sum(1 for o in more if o['id'] in alike) == 47 and all(tuple(alike.get(o['id'], ())) == looks[o['group']] for o in more)
+check(sum(1 for o in more if o['id'] in alike) == 43 and all(tuple(alike.get(o['id'], ())) == looks[o['group']] for o in more)
       and {g for g, v in looks.items() if not v} == {'Bandholz beard', 'Ducktail beard', 'Dutch beard', 'Van Dyke', 'Soul patch', 'Chin strip'},
-      'hair.json alike: the more beards of one type share its Game8 look-alikes (47 in 7 types); 6 types Game8 has nothing like get none', looks)
+      'hair.json alike: the more beards of one type share its Game8 look-alikes (43 in 7 types; 47 before 1.2.7, 4 are a barber beard\'s kits now); 6 types Game8 has nothing like get none', looks)
 gb = next(o for o in app._barber_pics({'offer': {'jason': {'beard': B.OFFER['jason']['beard']}}})['offer']['jason']['beard'] if o['id'] == '282cf3df')
 check([x['name'] for x in gb.get('alike', [])] == ['Circle Beard & Goatee', 'Patchy Horseshoe & Goatee', 'Patchy Chevron & Goatee'] and gb.get('credit') == 'via Game8.co',
       '/api/barber: a more goatee (Goatee 05) shows Game8\'s 3 goatees as similar looks, by name', gb)

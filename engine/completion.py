@@ -17,19 +17,35 @@ https://github.com/NotHGM/save-garage). This module only calls it the way his ap
   reapply(b)         the finished lines the same pick would still change (sgx/reapply.py); slower, asked on its own.
   preview(b, pick)   the checklist as it would be after the picks. Nothing is written.
   apply(b, pick)     (new bytes, log). All or nothing.
+  export(b, fmt)     1.2.7: his Export progress (sgx/progexport.py, 1.60.0) of read(b), as a file: {'name', 'mime', 'text'}.
 
 A pick is his page's draft, {part: choice}, for the parts in PICKS, plus 'stunts' {'groups': [...], 'options': {...}}:
 his page asks for the stunt edits first and sends them as stats with 'stuntDiscovery'; here both are made from that one
-entry, so no stat row ever comes from the page. Left out, read only or not offered here: the optional tasks and the gang
-operations (his page says why: they cannot be completed by editing), the story fixes, the heist prep, the awards, the
-hideout watches, and the collectibles outside COLLECT (the WAiNK scan family can stop Wyman's missions for good:
+entry, so no stat row ever comes from the page. Left out, read only or not offered here: the optional tasks' count and
+the gang operations (his page says why: they cannot be completed by editing), the hideout watches part, his shop intros
+and stuck-mission parts, and the collectibles outside COLLECT (the WAiNK scan family can stop Wyman's missions for good:
 explore_trials.py offers that one, behind its gate).
-Two of his undo repairs are offered in the collectibles part, as experiments ('repair', REPAIRS): 'wyman_shells' and
-'hideout_watches' (sgx/collectibles2.py WYMAN'S SHELLS and HIDEOUT WATCHES); his 'card_items' and 'cards_back' are not.
+His undo repairs offered in the collectibles part, as experiments ('repair', REPAIRS): 'wyman_shells' and
+'hideout_watches' (sgx/collectibles2.py WYMAN'S SHELLS and HIDEOUT WATCHES), and since 1.2.7 'cards_back'; his
+'card_items' is not.
 
 After writing (_verify): the save loads, has the same sections in the same order, the story percentage is as before,
 no weapon is gone (and every character our own reader sees weapons for is checked), the save's money is as before, and
 the collectibles the editor leaves to the game were not marked (_coll_verify; the repairs: exactly his keys back).
+
+1.2.7 (2026-12-16; the owner: "copy/port everything useful", "all bug fixes, add the new things he added"): engine/sgx's
+Completion modules are Save Garage 1.63.1's now (tools/vendor_savegarage.py --update; books and comics 30 of 30, the card
+names the game shows, No Paws Clause read done after a rescue, the range cheats with the range medals, the vehicle keys
+the game writes for four base models, Kenton's treasures held until his missions are done), and these are offered too,
+each a Trial, the way his page offers them (ui/completion.js says on each what it does and how sure it is):
+  * collectibles: 'cards' 'sets_but_one' (one player per card set left on the map for Don't Touch My Deck; experimental
+    'cardsets', the cards given to a pocket) and the repair 'cards_back' with 'card_sets' (one player per set put back);
+  * challenges one by one ('challenges' beside 'categories'); each shooting-range course's medal ('medals'; anything
+    but gold needs 'experimental'); the stunt challenge ticks and base-jump par times ('stunts' 'options');
+  * story fixes (Raul won't call Lucia), heist prep (Monty's intel, the cell towers), the shooting range rewards, the
+    profile awards, optional tasks recorded as done, and street encounters that never come back (encounters.py, run
+    here after his savedit.apply, which in 1.57.0 has no step for it).
+Kenton's undo ('kenton_back') is not offered here: the Save Doctor package of 1.2.7 owns that repair.
 """
 import money
 import murals1010
@@ -40,21 +56,31 @@ PART_NAMES = {
     'robberies': 'Robberies', 'fencing': 'Fencing', 'activities2': 'Activities', 'hoops': 'Basketball hoops',
     'vehicles': 'Vehicle compendium', 'collectibles': 'Collectibles', 'tasks': 'Optional tasks (the count)',
     'gangs': 'Gang operations', 'sidemissions': 'Optional tasks', 'missedEvents': 'Missed events',
-    'storyFixes': 'Story fixes', 'hideoutWatches': 'Hideout watches', 'heistPrep': 'Heist prep'}
+    'storyFixes': 'Story fixes', 'hideoutWatches': 'Hideout watches', 'heistPrep': 'Heist prep',
+    'rangeRewards': 'Shooting range rewards', 'encounters': 'Street encounters'}
 STUNT_TYPES = ('jumps', 'base', 'bridges')
 PICKS = ('compendium', 'discovery', 'challenges', 'cheats', 'gyms', 'activities', 'robberies', 'fencing', 'activities2',
-         'hoops', 'vehicles', 'collectibles', 'missedEvents')
+         'hoops', 'vehicles', 'collectibles', 'missedEvents',
+         # 1.2.7: his extras (see the module text); 'encounters' is not a savedit part (_run applies it)
+         'storyFixes', 'heistPrep', 'rangeRewards', 'awards', 'sidemissions', 'encounters')
 COLLECT = ('magazines', 'bookswaps', 'cards', 'watches', 'magazinestyles', 'flamingos')
 # what a part's choice may hold: the fields the page sends, nothing else. His code knows more (unnamed map groups,
 # vehicles never seen in a save, card sets left one short, unlock extras ...): those are not offered here.
 FIELDS = {
-    'compendium': {'groups'}, 'discovery': {'categories'}, 'challenges': {'categories'}, 'cheats': {'cheats', 'story_flag'},
+    'compendium': {'groups'}, 'discovery': {'categories'}, 'challenges': {'categories', 'challenges'},
+    'cheats': {'cheats', 'story_flag'},
     'gyms': {'gyms'}, 'activities': {'spots', 'character'}, 'robberies': {'lines', 'vaults'}, 'fencing': {'lines', 'character'},
-    'activities2': {'lines', 'level', 'unverified_ok', 'courses'}, 'hoops': {'hoops', 'scored', 'county_counters'},
-    'vehicles': {'count'}, 'stunts': {'groups'},
-    'collectibles': {'categories', 'card_items', 'watch_items', 'card_character', 'experimental', 'repair'}}
+    'activities2': {'lines', 'level', 'unverified_ok', 'courses', 'medals', 'experimental'},
+    'hoops': {'hoops', 'scored', 'county_counters'}, 'vehicles': {'count'}, 'stunts': {'groups', 'options'},
+    'collectibles': {'categories', 'card_items', 'watch_items', 'card_character', 'experimental', 'repair', 'cards',
+                     'card_sets'},
+    'storyFixes': {'raulCall'}, 'heistPrep': {'intel', 'towers'}, 'rangeRewards': {'experimental', 'give'},
+    'awards': {'awards'}, 'sidemissions': {'experimental', 'tasks'}, 'encounters': {'experimental', 'families'}}
 # his undo repairs offered here (2026-12-11, experimental), with the experiment name his apply wants for each
-REPAIRS = {'wyman_shells': 'wymanshells', 'hideout_watches': 'hideoutwatches'}
+# (1.2.7: 'cards_back', CARDS BACK, GitHub #121)
+REPAIRS = {'wyman_shells': 'wymanshells', 'hideout_watches': 'hideoutwatches', 'cards_back': 'cardsback'}
+# the experiments a pick may name beyond the collectibles' own kinds: 'cardsets' goes with cards 'sets_but_one'
+COLL_EXP = ('cardsets',)
 
 
 class CompletionError(money.SaveError):
@@ -72,9 +98,9 @@ def _sg():
 
 def readers(b, parts=None):
     """(key, reader) of every part, in his order: the checklist last, since it looks at what the others found."""
-    from sgx import (activities, activities2, challenges, checklist, collectibles2, compendium, discovery, fencing,
-                     gangs, gyms, heistprep, hideoutwatches, hoops, money as sgmoney, robberies, savedit,
-                     sidemissions, socialposts, storyfixes, tasks, vehicles_compendium)
+    from sgx import (activities, activities2, challenges, checklist, collectibles2, compendium, discovery, encounters,
+                     fencing, gangs, gyms, heistprep, hideoutwatches, hoops, money as sgmoney, rangerewards, robberies,
+                     savedit, sidemissions, socialposts, storyfixes, tasks, vehicles_compendium, missions)
     return [('stunts', lambda: savedit.stunts(savedit.section(b, sgmoney.SEC_STAT))),
             ('compendium', lambda: compendium.read(b)), ('discovery', lambda: discovery.read(b)),
             ('challenges', lambda: challenges.read(b)), ('gyms', lambda: gyms.read(b)),
@@ -84,7 +110,10 @@ def readers(b, parts=None):
             ('hoops', lambda: hoops.read(b)), ('vehicles', lambda: vehicles_compendium.read(b)),
             ('collectibles', lambda: collectibles2.read(b)), ('missedEvents', lambda: socialposts.read(b)),
             ('storyFixes', lambda: storyfixes.read(b)), ('hideoutWatches', lambda: hideoutwatches.read(b)),
-            ('heistPrep', lambda: heistprep.read(b)), ('cheats', lambda: challenges.read_cheats(b)),
+            ('heistPrep', lambda: heistprep.read(b)), ('rangeRewards', lambda: rangerewards.read(b)),
+            ('encounters', lambda: encounters.read(b)), ('awards', lambda: challenges.read_awards(b)),
+            ('missions', lambda: missions.read(b)),
+            ('cheats', lambda: challenges.read_cheats(b)),
             ('sidemissions', lambda: sidemissions.read(b)), ('checklist', lambda: checklist.read(b, parts=parts))]
 
 
@@ -106,7 +135,9 @@ def read(b):
 # decks ('bret') it does apply, as an experiment: his counter, with unverified_ok (1.57.0's write raises the Total too),
 # picked on its own row with the Experimental label. Only its "Apply again" is left out: that would be the experiment
 # without its label
-NOT_AGAIN = frozenset(('stuntTicks', 'rangeRewards', 'bret'))
+# 1.2.7: the stunt ticks ('stunts' 'options') and the range rewards ('rangeRewards') are offered now, so their "Apply
+# again" is offered too (each with its Trial label on the page); Bret's stays out, as above
+NOT_AGAIN = frozenset(('bret',))
 
 
 def reapply(b):
@@ -135,20 +166,36 @@ def _edits(b, pick):
         rep = coll.get('repair', [])
         if not isinstance(rep, list) or len(set(map(str, rep))) != len(rep) or any(not isinstance(r, str) or r not in REPAIRS for r in rep):
             raise CompletionError('bad_request', 'collectibles')
-        exp_ok = set(COLLECT) | {REPAIRS[r] for r in rep}
+        exp_ok = set(COLLECT) | {REPAIRS[r] for r in rep} | (set(COLL_EXP) if coll.get('cards') == 'sets_but_one' else set())
         if (not isinstance(coll.get('categories'), list) or any(c not in COLLECT for c in coll['categories'])
                 or not isinstance(coll.get('experimental') or [], list) or any(c not in exp_ok for c in coll.get('experimental') or [])
                 or not (coll['categories'] or rep)):
             raise CompletionError('bad_request', 'collectibles')
-    edits, comp = {}, {k: v for k, v in pick.items() if k != 'stunts' and v}
+        # 1.2.7: the cards one player per set short (CARD SETS) and the sets put back (CARDS BACK), only in his shapes
+        if 'cards' in coll and (coll['cards'] != 'sets_but_one' or 'cards' not in coll['categories']):
+            raise CompletionError('bad_request', 'collectibles')
+        sets = coll.get('card_sets')
+        if ('card_sets' in coll) != ('cards_back' in rep) or sets is not None and (
+                not isinstance(sets, list) or not sets or any(not isinstance(x, str) for x in sets)):
+            raise CompletionError('bad_request', 'collectibles')
+    enc = pick.get('encounters')
+    if enc and (not isinstance(enc.get('families'), list) or not enc['families']):
+        raise CompletionError('bad_request', 'encounters')
+    edits, comp = {}, {k: v for k, v in pick.items() if k not in ('stunts', 'encounters') and v}
     st = pick.get('stunts')
     if st:
-        groups = st.get('groups')
+        groups, opts = st.get('groups'), st.get('options')
         if not isinstance(groups, list) or not groups or len(set(map(str, groups))) != len(groups) \
                 or any(g not in STUNT_TYPES for g in groups):
             raise CompletionError('bad_request', 'stunts')
+        # 1.2.7 (his stunt challenges on the map, GitHub #231): the stunt jumps' challenge and the base jumps' par time,
+        # ticked the way the game ticks them (completionstate 3), only for a type that has the tick and is picked
+        if opts is not None and (not isinstance(opts, dict) or not opts or any(
+                k not in sv.STUNT_OPTIONS or v is not True or not any(sv.STUNT_EXTRA_OPTION.get(g) == k for g in groups)
+                for k, v in opts.items())):
+            raise CompletionError('bad_request', 'stunts')
         try:
-            rows = sv.stunt_edits(sv.section(b, sgmoney.SEC_STAT), groups, {})
+            rows = sv.stunt_edits(sv.section(b, sgmoney.SEC_STAT), groups, dict(opts or {}))
         except sgmoney.SaveError as e:
             raise CompletionError(str(e), 'stunts') from e
         if rows:
@@ -156,7 +203,7 @@ def _edits(b, pick):
         comp['stuntDiscovery'] = list(groups)
     if comp:
         edits['completion'] = comp
-    if not edits:
+    if not edits and not enc:
         raise CompletionError('bad_request')
     return edits
 
@@ -189,14 +236,25 @@ def _reset_murals(b, keys):
     return s.build(), [{'what': 'murals_1010_reset', 'murals': len(keys)}]
 
 
+def _encounters(b, choice):
+    """(bytes, log) of his street encounter reset (sgx/encounters.py, 1.58.0 and 1.61.0): not a part of his 1.57.0
+    savedit.apply, so it runs here, after it, on the bytes it wrote; it changes the Cooldowns section only."""
+    if not choice:
+        return b, []
+    from sgx import encounters
+    out, log = encounters.apply(b, choice)
+    return out, [dict(x, step=x.get('what'), what='completion') for x in log]
+
+
 def _run(b, pick):
     """savedit.apply for a pick; his refusals as a CompletionError that names the part."""
     sv = _sg()
     edits = _edits(b, pick)
     try:
-        nb, log = sv.apply(b, edits)
+        nb, log = sv.apply(b, edits) if edits else (b, [])
+        nb, enc = _encounters(nb, pick.get('encounters'))
         nb, more = _reset_murals(nb, _murals_back(b, pick))
-        return nb, log + more
+        return nb, log + enc + more
     except money.SaveError:
         raise
     except Exception as e:
@@ -214,7 +272,10 @@ def _failed(b, pick):
     for k, v in pick.items():
         if v:
             try:
-                sv.apply(b, _edits(b, {k: v}))
+                if k == 'encounters':
+                    _encounters(b, v)
+                else:
+                    sv.apply(b, _edits(b, {k: v}))
             except Exception:
                 return k
     return None
@@ -304,13 +365,19 @@ def _coll_verify(old, new, pick):
     reset |= {c2.WATCHES[h['watch']] & 0xffffffff for h in hw}
     reset |= set(_murals_back(old, pick))        # its murals go back with the 1010 mission
     reset_at = {to[U]['pos'][k][0] for k in reset}
+    cards_at, back_cards = _cards_back(old, to, so, pick, stamps)    # 1.2.7: CARDS BACK, one player per set
     for name in ('U', 'I'):
         for i, (a, b) in enumerate(zip(fo[name], fn[name])):
-            if found(a) and not found(b) and not (name == U and i in reset_at):
+            if found(a) and not found(b) and not (name == U and i in reset_at) and not (name == 'I' and i in cards_at):
                 raise _coll_fail('lowered %s%d' % (name, i))
     for i in reset_at:
         if c2._entry(tn, U, i) != (0, 0):
             raise _coll_fail('not reset %d' % i)
+    for i in cards_at:                            # a card back is never found again: all four columns 0, as the game
+        if any(c2._entry(tn, 'I', i)):            # writes a card it never saw picked up
+            raise _coll_fail('card not reset %d' % i)
+    if cards_at and sn.value(c2.NC, 'collectiblecards') != so.value(c2.NC, 'collectiblecards') - back_cards:
+        raise _coll_fail('collectiblecards')
     marked = sum(1 for name in ('U', 'I') for a, b in zip(fo[name], fn[name]) if not found(a) and found(b))
     for what, before, after in (('collectibles', so.value(c2.NC, 'collectibles'), sn.value(c2.NC, 'collectibles')),
                                 ('styles', c2._line(so, 'styles')['value'], c2._line(sn, 'styles')['value'])):
@@ -318,9 +385,33 @@ def _coll_verify(old, new, pick):
             if before != after:
                 raise _coll_fail(what)
             continue
-        low = max(0, before - len(hw))
+        low = max(0, before - len(hw) - (back_cards if what == 'collectibles' else 0))
         if after < low or (rep and not marked and after != low):
             raise _coll_fail('%s %s -> %s' % (what, before, after))
+
+
+def _cards_back(old, to, so, pick, stamps):
+    """({positions in table I}, cards counter lowered by) that his CARDS BACK may reset for this pick (1.2.7), worked
+    out here from the save before with his own rules (collectibles2._back_plan, _card_kind): the 'ready' sets picked,
+    each player's bulk-marked cards; the counter as his apply lowers it, never below what the cards kept add up to."""
+    from sgx import collectibles2 as c2
+    coll = (pick or {}).get('collectibles') or {}
+    if 'cards_back' not in (coll.get('repair') or []):
+        return set(), 0
+    rows = c2._back_rows(old)
+    if rows is None:
+        raise _coll_fail('card items')
+    plan = {x['team']: x for x in c2._back_plan(to, stamps, rows)}
+    want = [t for t in c2.CARD_TEAMS if plan[t]['status'] == 'ready'] if coll.get('card_sets') == 'all' \
+        else [t for t in coll.get('card_sets') or () if t in plan and plan[t]['status'] == 'ready']
+    keys = [k for t in want for k in plan[t]['keys']]
+    if not keys:
+        return set(), 0
+    gone = sum(c2._entry(to, 'I', to['I']['pos'][k][0])[2] for k in keys)
+    kept = sum(e[2] for k in c2.CARDS for e in [c2._entry(to, 'I', to['I']['pos'][k][0])]
+               if k not in keys and c2._card_kind(e, stamps) != 'bulk')
+    cur = so.value(c2.NC, 'collectiblecards') or 0
+    return {to['I']['pos'][k][0] for k in keys}, cur - min(cur, max(kept, cur - gone))
 
 
 def _verify(old, new, pick=None):
@@ -363,3 +454,27 @@ def preview(b, pick):
     r = checklist.read(nb, items=False)
     return {'ok': True, 'changes': len(log) if nb != b else 0, 'overall': r['overall'],
             'lines': [{k: x.get(k) for k in ('key', 'value', 'of', 'percent', 'done')} for x in r['lines']]}
+
+
+# 1.2.7: Export progress (Save Garage 1.60.0, sgx/progexport.py by NotHGM): what the save has done and not done, as JSON
+# or CSV, for map and checklist trackers. Read only. His document unchanged but for 'app' (this editor, and what it is
+# based on) and the file's name; no file name, path, account, console or save time is in it (his rule). Positions are
+# left out: they come from the Teleport map's places.json, which this editor does not have.
+EXPORT_FORMATS = {'json': 'application/json', 'csv': 'text/csv'}
+
+
+def export(b, fmt, app_version=None):
+    """{'name', 'mime', 'text'} of save b's progress in fmt ('json' or 'csv'); CompletionError('bad_request') else."""
+    import json
+    import re
+    from sgx import progexport
+    if fmt not in EXPORT_FORMATS:
+        raise CompletionError('bad_request', 'export')
+    parts = {k: v for k, v in read(b).items() if k != 'errors'}
+    doc = progexport.build(b, parts, None, app_version=app_version)
+    doc['app'] = {'name': 'Astra XO', 'version': app_version,
+                  'basedOn': 'Save Garage by NotHGM (https://github.com/NotHGM/save-garage), Export progress'}
+    stamp = re.sub(r'[^0-9T]', '', doc['exportedAt'])[:15]
+    name = 'astra-xo-progress-%s.%s' % (stamp, fmt)
+    text = progexport.to_csv(doc) if fmt == 'csv' else json.dumps(doc, ensure_ascii=False, indent=1)
+    return {'name': name, 'mime': EXPORT_FORMATS[fmt], 'text': text}

@@ -80,6 +80,10 @@ NEON_FILES = ('NOTICE.md', 'vehicles.json', 'weapons.json', 'garments.json', 'ga
               # 2026-12-08: the Save Garage data files (0.6.5, 0.8.4); no build before 0.8.4 carried them
               'police_variants.json', 'named_outfits.json', 'story_looks.json', 'garment_families.json', 'wardrobe_ps5.json', 'standouts.json',
               'car_parts.json', 'car_editor.json', 'car_looks.json',          # 0.8.9: the Car Studio's parts and the one-off cars' part lists
+              'wraps.json',                                # 2026-12-16: Wraps & stickers (engine/wraps.py, Trial)
+              'car_kept.json', 'car_geometry.json',        # 2026-12-16: the fit check's kept parts and measured cars (Trial)
+              'car_own_more.json', 'car_places.json', 'car_names.json',   # 2026-12-16: all cars: own parts, places, part names
+              'stance.json',                               # 2026-12-16: the height and wheel card (Trial)
               'LICENSE-Apache-2.0.txt',                    # the licence of the SaveRift rows in car_looks.json and standouts.json (NOTICE.md)
               'pictures/CREDITS.txt', 'pictures/weapons/CREDITS.txt', 'pictures/weapons/index.json')
 NEON_PIC_DIRS = ('pictures/vehicles', 'pictures/weapons')

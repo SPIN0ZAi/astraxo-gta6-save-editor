@@ -22,7 +22,15 @@ What players tested (not this editor, and not the owner's PS5 yet):
 
 put(words, level, factory): the same list with the armour of that level, every other word where it was. Nothing the car
 has from the factory is taken off (RH-J3's rule): level 0 goes back to the factory's armour, a lower body grade that
-level 1 or 2 replaced included."""
+level 1 or 2 replaced included.
+
+ONE WORD PER PLACE (1.2.7, 2026-12-16; the owner's PS5 test save, read in the save-format study): the game keeps one word
+per place of a car. Level 2 wrote two tyre grades (814a5969 + 701436fd) and two body grades (f9951ee2 + 06f8b9a9); after
+the cars were driven, 701436fd and 06f8b9a9 were gone on 3 of 3 cars, and glass 01, tyres 01 and body 03 stayed. So the
+second grades never stay, and level 2 now writes exactly what level 1 writes (put(.., 2) == put(.., 1)). Each place gets
+one word, at the place of the first armour word of that kind (a factory grade there, the Ridgway's body 04 say, is
+replaced, and level 0 puts the factory's back where it was). read() still says level 2 for a car that holds all five
+(written before 1.2.7); setting 1 or 2 on it leaves one word per place."""
 GLASS = 0xb8f23806
 TYRES = (0x814a5969, 0x701436fd)
 BODY = (0xf9951ee2, 0x06f8b9a9)
@@ -30,6 +38,9 @@ LOW = (0xcdfb47ab, 0xdb37e224)
 WORDS = frozenset((GLASS,) + TYRES + BODY + LOW)
 MAX = (GLASS,) + TYRES + BODY
 LEVELS = (0, 1, 2)
+# ONE WORD PER PLACE (1.2.7): the place of each armour word (the game keeps one word per place), and the one level 1 puts there
+KIND = {GLASS: 'glass', TYRES[0]: 'tyres', TYRES[1]: 'tyres', BODY[0]: 'body', BODY[1]: 'body', LOW[0]: 'body', LOW[1]: 'body'}
+FIRST = {'glass': GLASS, 'tyres': TYRES[0], 'body': BODY[0]}
 
 
 def words(parts):
@@ -59,26 +70,18 @@ def put(parts, level, factory=()):
     level is not one of LEVELS or the list's armour is of no known shape (ok)."""
     if type(level) is not int or level not in LEVELS or not ok(parts):
         return None
-    own = set(words(factory))
-    out = [p & 0xffffffff for p in parts]
-    if level == 0:
-        low = next((w for w in LOW if w in own), None) if not any(w in LOW for w in out) else None
-        back = low is not None and BODY[0] in out and BODY[0] not in own
-        return [low if back and w == BODY[0] else w for w in out
-                if w not in WORDS or w in own or back and w == BODY[0]]
-    if BODY[0] not in out:                              # body 03 stands where the lower grade stood
-        at = next((i for i, w in enumerate(out) if w in LOW), None)
-        if at is not None:
-            out[at] = BODY[0]
-    out = [w for w in out if w not in LOW]
-    if level == 1 and set(MAX) <= set(out):             # from all five back to three: the second tyre grade goes (the one
-        last = [w for w in out if w in TYRES][-1]       # put later), and body 04 unless the car came with it
-        second = next((w for w in TYRES if w not in own), last) if own & set(TYRES) else last
-        out = [w for w in out if w != second and (w != BODY[1] or w in own)]
-    have = read(out)
-    for kind, w in (('glass', GLASS), ('tyres', TYRES[0]), ('body', BODY[0])):
-        if not have[kind]:
-            out.append(w)
     if level == 2:
-        out += [w for w in MAX if w not in out]
-    return out
+        level = 1                                       # ONE WORD PER PLACE: the game keeps only the first grade
+    own = words(factory)
+    out = [p & 0xffffffff for p in parts]
+    res, seen = [], set()
+    for w in out:
+        k = KIND.get(w)
+        if k is None:
+            res.append(w)
+        elif k not in seen:                             # the first armour word of a place: that place's word goes here
+            seen.add(k)
+            res += [x for x in own if KIND[x] == k] if level == 0 else [FIRST[k]]
+    if level == 1:
+        res += [FIRST[k] for k in ('glass', 'tyres', 'body') if k not in seen]
+    return res

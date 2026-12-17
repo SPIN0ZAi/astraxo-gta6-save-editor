@@ -100,6 +100,15 @@ BACKUP_EVERY = 600      # s: no backup job within this long of this engine's las
 BACKUP_SEND_MAX = 120   # s: a backup's upload limit: twice the first job's own upload, STALL_AFTER s at least, this at most
 READ_TRIES = 3          # a job counts as lost after this many status reads in a row without a usable answer,
 LOST_AFTER = 60         # s: spanning at least this long since its last usable one
+# 1.2.7 (Save Garage #389, #380; 1942c0a7, 629b2624, b6fc45fa by NotHGM): long waits on a slow line or in a long queue.
+# A result download has no fixed time limit while data moves (it ends when less than 1 KB/s came for a minute, or after
+# RESULT_LIMIT s), so an 8-11 MiB save image finishes at 9 KB/s too; a job GarlicSaves finished whose result did not
+# come here is kept KEEP_RESULT s, and the same saves again (Try again) fetch that result first instead of a new job.
+# Time a job waits in GarlicSaves' queue (no console has it yet) does not count toward the wait's limit, up to
+# QUEUE_WAIT_MAX s of queue in all.
+RESULT_LIMIT = 3610
+KEEP_RESULT = 1800
+QUEUE_WAIT_MAX = 3600
 STEPS = ('queued', 'start', 'fetch', 'work', 'return')              # a job's steps at GarlicSaves, in order
 STEP_FETCH = re.compile(r'\bDownloading files\b')                    # its console fetches what the editor sent,
 STEP_DECRYPT = re.compile(r'Decrypting \S+ \((\d+)/(\d+)\)')         # unlocks save n of m (as app.py DECRYPTING),
@@ -122,6 +131,30 @@ def _status(tail):
     parts = tail.decode('ascii', 'replace').split()
     code = int(parts[0]) if parts and parts[0].isdigit() else 0
     return code, int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+
+
+def _whole_answer(out):
+    """1.2.7: does curl's output end with the -w text (TRAILER and a real HTTP status) that _json and _read add? curl
+    writes it only after the whole answer, so an answer that has it was not cut off."""
+    if not isinstance(out, bytes) or TRAILER not in out:
+        return False
+    return 100 <= _status(out.rpartition(TRAILER)[2])[0] <= 599
+
+
+def _input_key(op, paths, extra=''):
+    """1.2.7: what a save job sends, as a short key (_keep, _kept_job): the operation, extra (encrypt: the account) and
+    each file's name and bytes. '' when a file cannot be read."""
+    import hashlib
+    h = hashlib.sha256(('%s|%s' % (op, extra)).encode('utf-8'))
+    try:
+        for p in paths:
+            h.update(os.path.basename(str(p)).encode('utf-8') + b'|')
+            with open(p, 'rb') as f:
+                for chunk in iter(lambda: f.read(1 << 20), b''):
+                    h.update(chunk)
+    except OSError:
+        return ''
+    return h.hexdigest()
 
 
 def _secs(s):
@@ -147,6 +180,66 @@ def _key40(r):
     except (KeyError, TypeError, ValueError):
         return None
     return b''.join(parts) if [len(p) for p in parts] == [16, 16, 4, 4] else None
+
+
+# 1.2.7, from Save Garage 1.60.0 (secapp-160) by NotHGM (https://github.com/NotHGM/save-garage): a GarlicSaves result archive
+# is unpacked only when it has at most RESULT_MAX_ENTRIES entries and RESULT_MAX_UNPACKED bytes in all. A real result holds
+# one folder per save (at most 64 a job) with a few files each, about 10 MiB a save: far below both.
+RESULT_MAX_ENTRIES = 4096
+RESULT_MAX_UNPACKED = 1 << 30
+
+
+def _zip_cap(infos):
+    """GarlicError('unsafe archive') when a result archive is too big to unpack (RESULT_MAX_ENTRIES, RESULT_MAX_UNPACKED)."""
+    if len(infos) > RESULT_MAX_ENTRIES or sum(i.file_size for i in infos) > RESULT_MAX_UNPACKED:
+        raise GarlicError('unsafe archive (too big to unpack)')
+
+
+# 1.2.7 (Save Garage #285, ae14ce2e by NotHGM): Windows' own curl (Schannel) checks every certificate's revocation with
+# Windows' revocation servers. A network that blocks them (school, work, some antivirus) ends every GarlicSaves request
+# with curl 35 CRYPT_E_NO_REVOCATION_CHECK, while the browser works. --ssl-revoke-best-effort (curl 7.70+, Schannel) goes on
+# when that server cannot be reached; a certificate that IS revoked is still refused. Never --ssl-no-revoke, never -k.
+# Only after such an error (REVOKE_SEEN, revoke_retry): every other PC sends its requests exactly as before.
+_REVOKE = {}
+REVOKE_SEEN = {'on': False}
+REVOKE_ERROR = re.compile(r'CRYPT_E_NO_REVOCATION_CHECK|CRYPT_E_REVOCATION_OFFLINE|0x80092012|0x80092013', re.I)
+
+
+def revoke_needed(code, err):
+    """Was curl's exit `code` with stderr `err` Windows' revocation check that could not be done (curl 35)? Then from
+    now on this engine's curl calls carry revoke_args."""
+    if code == 35 and REVOKE_ERROR.search(err.decode('utf-8', 'replace') if isinstance(err, bytes) else str(err or '')):
+        REVOKE_SEEN['on'] = True
+        return True
+    return False
+
+
+def with_revoke(cmd):
+    """cmd (a curl command line starting with curl, -sS) with revoke_args after -sS, when this engine saw the error."""
+    extra = revoke_args(cmd[0]) if REVOKE_SEEN['on'] else []
+    if not extra or extra[0] in cmd:
+        return list(cmd)
+    return list(cmd[:2]) + extra + list(cmd[2:])
+
+
+def revoke_args(curl):
+    """['--ssl-revoke-best-effort'] for a Windows Schannel curl of 7.70 or newer, else []. Its version is asked once
+    per curl (curl --version, nothing sent anywhere)."""
+    if os.name != 'nt':
+        return []
+    got = _REVOKE.get(curl)
+    if got is None:
+        got = []
+        try:
+            p = subprocess.Popen([curl, '--version'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NOWIN)
+            out = p.communicate(timeout=10)[0] or b''
+            m = re.match(rb'curl (\d+)\.(\d+)', out)
+            if m and (int(m.group(1)), int(m.group(2))) >= (7, 70) and b'Schannel' in out.split(b'\n', 1)[0]:
+                got = ['--ssl-revoke-best-effort']
+        except Exception:
+            pass
+        _REVOKE[curl] = got
+    return list(got)
 
 
 def find_curl():
@@ -183,11 +276,13 @@ class Garlic:
         if not self.key:
             raise GarlicNoKey()
 
-    def _curl(self, args, timeout=320, binary_out=None, connect=None):
+    def _curl(self, args, timeout=320, binary_out=None, connect=None, speed=False):
         self.need_key()                 # every request that carries the key goes through here
         cmd = [self.curl, '-sS', '-m', _secs(timeout - 10)]
         if connect:                     # derive: a GarlicSaves that does not take the connection fails fast
             cmd += ['--connect-timeout', _secs(connect)]
+        if speed:                       # 1.2.7, a result download: ends on a stall (under 1 KB/s for 60 s), not at a fixed time
+            cmd += ['--speed-limit', '1024', '--speed-time', '60']
         if self.proxy:
             cmd += ['-x', self.proxy]
         cmd += ['-H', 'X-Worker-Key: ' + self.key]
@@ -197,7 +292,19 @@ class Garlic:
                 cmd += ['-H', 'X-Job-Token: ' + self.tokens[m.group(1)]]
                 break
         cmd += list(args)
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NOWIN)
+        r = subprocess.run(with_revoke(cmd), capture_output=True, timeout=timeout, creationflags=NOWIN)
+        if revoke_needed(getattr(r, 'returncode', 0), getattr(r, 'stderr', b'')) and with_revoke(cmd) != cmd:    # 1.2.7: once more, best effort
+            r = subprocess.run(with_revoke(cmd), capture_output=True, timeout=timeout, creationflags=NOWIN)
+        if r.returncode == 43 and _whole_answer(r.stdout):
+            # 1.2.7 (Save Garage #309, fixed there in 1.58.0 by NotHGM): Windows' curl behind a VPN in TUN mode ends every
+            # request that has a -w text with exit 43 ("A libcurl function was given a bad argument") after the transfer
+            # is done. Its answer, and the -w text that curl writes only after the answer, are whole: use them.
+            if not getattr(self, '_told43', False):
+                self._told43 = True
+                note = getattr(self, 'note', None)
+                if note:
+                    note('curl exit 43 after a complete answer, used')
+            return r.stdout
         if r.returncode != 0:
             raise GarlicError('network: ' + r.stderr.decode('utf-8', 'replace').strip()[:200])
         return r.stdout
@@ -342,7 +449,9 @@ class Garlic:
             cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]
             if self.proxy:
                 cmd += ['-x', self.proxy]
-            r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)
+            r = subprocess.run(with_revoke(cmd + [self.server + path]), capture_output=True, timeout=15, creationflags=NOWIN)
+            if revoke_needed(getattr(r, 'returncode', 0), getattr(r, 'stderr', b'')) and with_revoke(cmd) != cmd:     # 1.2.7: once more, best effort
+                r = subprocess.run(with_revoke(cmd + [self.server + path]), capture_output=True, timeout=15, creationflags=NOWIN)
             return r.stdout.decode('latin-1').strip()
         down = False
         try:
@@ -430,18 +539,20 @@ class Garlic:
         fields, files = {'operation': 'decrypt', 'include_sce_sys': 'true', 'platform': 'ps5'}, list(zip(image_paths, names))
         limit = max(320, 180 + size // (200 << 10))       # big uploads on a slow line
         st = self._save_wait('decrypt', len(names), size)
+        kept = _input_key('decrypt', image_paths)
         try:
-            jid = self._submit(fields, files, timeout=limit)
+            jid = self._kept_job(kept, on_status) or self._submit(fields, files, timeout=limit)
             jid = self._watch(st, jid, 600 + 60 * len(names), on_status, on_log,
                               lambda cap: self._submit(fields, files, timeout=min(limit, cap), backup=True))
             self._own_step(st, 'result')
             os.makedirs(out_dir, exist_ok=True)
             z = os.path.join(out_dir, '_unlock-%s.zip' % jid[:12])
             try:
-                self._curl([self.server + '/api/v1/jobs/%s/result' % jid, '-o', z])
+                self._fetch_result(jid, z, kept)
                 st['fetched'] = True
                 with zipfile.ZipFile(z) as zf:
                     tops = []
+                    _zip_cap(zf.infolist())                     # 1.2.7: no archive too big to unpack (RESULT_MAX_*)
                     for i in zf.infolist():                     # 防路径穿越
                         n = i.filename.replace('\\', '/')
                         if n.startswith('/') or '..' in n.split('/') or ':' in n:
@@ -450,6 +561,7 @@ class Garlic:
                             tops.append(n.split('/')[0])
                     zf.extractall(out_dir)
             except zipfile.BadZipFile:
+                self._keep(kept, jid)               # 1.2.7: cut on the way here: Try again fetches it once more
                 raise GarlicError('GarlicSaves sent back no unlocked files')
             finally:
                 if os.path.exists(z):
@@ -470,16 +582,19 @@ class Garlic:
         self.need_key()
         st = self._save_wait('encrypt', 1, _size(workspace_zip))
         try:
-            jid = self._submit({'operation': 'encrypt', 'account_id': account_id_hex, 'platform': 'ps5'}, [(workspace_zip, 'workspace.zip')])
+            kept = _input_key('encrypt', [workspace_zip], account_id_hex)
+            jid = (self._kept_job(kept, on_status)
+                   or self._submit({'operation': 'encrypt', 'account_id': account_id_hex, 'platform': 'ps5'}, [(workspace_zip, 'workspace.zip')]))
             jid = self._watch(st, jid, 600, on_status, None, None)
             self._own_step(st, 'result')
             z = out_path + '.zip'
-            self._curl([self.server + '/api/v1/jobs/%s/result' % jid, '-o', z])
+            self._fetch_result(jid, z, kept)
             st['fetched'] = True
             with zipfile.ZipFile(z) as zf:
                 files = [i for i in zf.infolist() if not i.is_dir()]
                 if len(files) != 1:
                     raise GarlicError('unexpected encrypt result')
+                _zip_cap(files)                         # 1.2.7: read into memory, so never a file too big for it
                 data = zf.read(files[0])
             os.remove(z)
             if len(data) < 0x1000 or data[:2] == b'PK':
@@ -493,6 +608,36 @@ class Garlic:
             raise
         finally:
             self._wait_over(st)
+
+    def _fetch_result(self, jid, z, kept):
+        """1.2.7: download a finished job's result into z: no fixed time while data moves (speed, RESULT_LIMIT); when it
+        does not come whole, the job is kept (_keep) for the next try with the same saves."""
+        try:
+            self._curl([self.server + '/api/v1/jobs/%s/result' % jid, '-o', z], timeout=RESULT_LIMIT, speed=True)
+        except (GarlicError, OSError, subprocess.SubprocessError):
+            self._keep(kept, jid)
+            raise
+
+    def _keep(self, kept, jid):
+        """1.2.7: a job GarlicSaves finished whose result did not come here whole: kept KEEP_RESULT s (in memory, never on
+        disk: its id and read token stay in this engine), keyed by what was sent (_input_key)."""
+        if kept:
+            if not hasattr(self, 'kept_jobs'):
+                self.kept_jobs = {}
+            self.kept_jobs[kept] = (jid, time.monotonic())
+
+    def _kept_job(self, kept, say=None):
+        """1.2.7: the id of a kept job (_keep) for the same saves, when GarlicSaves still says it is done; else None (a new
+        job is made, as before). One status read."""
+        got = getattr(self, 'kept_jobs', {}).pop(kept, None) if kept else None
+        if not got or time.monotonic() - got[1] > KEEP_RESULT:
+            return None
+        r, why, key = self._read(self.server + '/api/v1/jobs/' + got[0])
+        if r is None or str(r.get('status')).strip().lower() != 'done':
+            return None
+        if say:
+            say('GarlicSaves finished these saves before: fetching that result again, no new job')
+        return got[0]
 
     def _save_wait(self, op, count, size):
         """One save job's wait (decrypt_many, encrypt), from its start (before the upload): what _watch, the page (on_job)
@@ -553,6 +698,7 @@ class Garlic:
         shows already goes to on_status, not on_log (app.py's ring never goes back because of the other job)."""
         say = on_status or (lambda m: None)
         end = time.monotonic() + timeout
+        tick, queue_used = time.monotonic(), 0.0     # 1.2.7: time in GarlicSaves' queue (QUEUE_WAIT_MAX)
         live = st['live']
         first = self._made(st, jid, 'first job')
         st['post'] = max(0.0, first['made'] - (getattr(self, '_last_job', None) or st['t0']))   # _pace: when its request went out
@@ -632,6 +778,11 @@ class Garlic:
                     + (', no new step for %s' % _mmss(now - x['at']) if now - x['at'] >= TELL_EVERY else '')
                     + (', no usable answer for %s' % _mmss(now - x['heard']) if x['unclear'] else '')
                     for x in live), _mmss(now - st['t0'])))
+            now = time.monotonic()
+            if live and all(_phase(x['status']) == 'queued' for x in live) and queue_used < QUEUE_WAIT_MAX:
+                gain = min(now - tick, QUEUE_WAIT_MAX - queue_used)  # 1.2.7: no console has it yet: that time is not counted
+                end += gain; queue_used += gain
+            tick = now
             time.sleep(3)
         st['cause'] = 'timed out'
         for x in live:

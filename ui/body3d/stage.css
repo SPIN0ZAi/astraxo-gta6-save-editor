@@ -1,0 +1,77 @@
+/* Body Editor stage (Trial, 2026-12-16): the live figure's own layer: canvas, dots, line and label, tape values, compare line. */
+.b3{position:relative;width:100%;height:100%;min-height:200px;overflow:hidden;border-radius:inherit;isolation:isolate;
+  background:radial-gradient(120% 90% at 50% 45%,#2b1552 0%,#120a26 55%,#07041a 100%);touch-action:none;user-select:none;-webkit-user-select:none;
+  font-family:inherit;--b3-pink:#ff2e88;--b3-violet:#b79bff;--b3-cyan:#8af4fb;--b3-ink:#fff5fa}
+.b3-cv{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;cursor:grab}
+.b3-cv:active{cursor:grabbing}
+.b3.b3-sculpt .b3-cv{cursor:ns-resize}
+.b3-cv:focus-visible{box-shadow:inset 0 0 0 2px rgba(43,228,240,.7)}
+.b3-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.b3-line{fill:none;stroke:rgba(255,255,255,.85);stroke-width:1.25;opacity:0;transition:opacity .18s;filter:drop-shadow(0 0 3px rgba(255,46,136,.9))}
+.b3-line.on{opacity:1}
+.b3-line.is-far{stroke-dasharray:3 4}
+.b3-line.on.is-far{opacity:.6}
+.b3-dots,.b3-tapes{position:absolute;inset:0;pointer-events:none}
+
+/* a dot on the body: a soft core and ring, bigger when it is the slider in use */
+.b3-dot{position:absolute;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;padding:0;border:0;border-radius:50%;background:none;
+  pointer-events:auto;cursor:pointer;will-change:transform;transition:opacity .2s}
+.b3-dot i{position:absolute;inset:8px;border-radius:50%;background:rgba(255,255,255,.18);box-shadow:0 0 0 1.5px rgba(255,255,255,.85),0 0 8px rgba(255,46,136,.55);
+  transition:transform .2s cubic-bezier(.2,.8,.2,1),background .2s,box-shadow .2s}
+.b3-dot.is-on i{background:radial-gradient(circle,#fff 0 28%,var(--b3-pink) 34% 100%);box-shadow:0 0 0 1.5px rgba(255,255,255,.95),0 0 10px rgba(255,46,136,.9)}
+.b3-dot:hover i,.b3-dot:focus-visible i{transform:scale(1.35)}
+.b3-dot:focus-visible{outline:2px solid var(--b3-cyan);outline-offset:1px}
+.b3-dot.is-far{opacity:.32}
+.b3-dot.is-far i{transform:scale(.72)}
+.b3-dot.is-focus{opacity:1;z-index:2}
+.b3-dot.is-focus i{transform:scale(1.25);background:radial-gradient(circle,#fff 0 30%,var(--b3-pink) 36% 100%)}
+.b3-dot.is-focus::before,.b3-dot.is-focus::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid rgba(255,46,136,.9);
+  animation:b3-pulse 1.6s cubic-bezier(.2,.8,.2,1) infinite;pointer-events:none}
+.b3-dot.is-focus::after{animation-delay:.8s}
+.b3-dot.is-focus.is-far i{transform:scale(.9)}
+.b3-dot.is-temp:not(.is-focus){display:none}
+@keyframes b3-pulse{0%{transform:scale(.7);opacity:.95}100%{transform:scale(2.3);opacity:0}}
+
+/* the label beside the figure: the slider's name and its live value */
+.b3-label{position:absolute;left:0;top:0;min-width:120px;max-width:min(230px,44%);padding:8px 12px 9px;border-radius:12px;pointer-events:none;
+  background:linear-gradient(160deg,rgba(40,22,78,.86),rgba(14,8,32,.9));box-shadow:0 0 0 1px rgba(255,255,255,.12),0 10px 30px -12px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,46,136,.22);
+  color:var(--b3-ink);opacity:0;transition:opacity .18s;will-change:transform;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.b3-label.on{opacity:1}
+.b3-label.on.is-far{opacity:.82}
+.b3-label-n{display:block;font-size:12px;font-weight:600;letter-spacing:.02em;color:#e7dcf6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b3-label-v{display:block;margin-top:2px;font-size:20px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;
+  background:linear-gradient(96deg,#ffe7b8 0%,#ff6a8e 60%,#ff3d9a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.b3-label-v:empty{display:none}
+
+/* tape values */
+.b3-tape{position:absolute;left:0;top:0;display:flex;gap:6px;align-items:baseline;padding:3px 8px;border-radius:999px;white-space:nowrap;
+  background:rgba(12,7,28,.78);box-shadow:0 0 0 1px rgba(255,255,255,.16);color:var(--b3-ink);font-size:11.5px;will-change:transform}
+.b3-tape i{font-style:normal;color:#bbaedb}
+.b3-tape b{font-variant-numeric:tabular-nums;font-weight:700}
+.b3-tape[hidden],.b3-tapes:not(.on) .b3-tape{display:none}
+.b3-tape-note{position:absolute;left:12px;bottom:10px;padding:3px 8px;border-radius:999px;background:rgba(12,7,28,.6);color:#bbaedb;font-size:11px;display:none}
+.b3-tapes.on .b3-tape-note{display:block}
+.b3-dot[hidden]{display:none}
+
+/* compare: the line to move between before and after */
+.b3-split{--x:50%;position:absolute;inset:0;pointer-events:none}
+.b3-split::before{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.9) 12%,rgba(255,255,255,.9) 88%,transparent);
+  box-shadow:0 0 12px rgba(138,244,251,.7)}
+.b3-split-h{position:absolute;top:50%;left:var(--x);width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid #fff;pointer-events:auto;cursor:ew-resize;
+  background:rgba(20,10,40,.85) center/18px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 4L2 9l4 5M12 4l4 5-4 5'/%3E%3C/svg%3E");
+  box-shadow:0 0 0 4px rgba(138,244,251,.2),0 6px 18px rgba(0,0,0,.6);touch-action:none}
+.b3-split-h:focus-visible{outline:2px solid var(--b3-cyan);outline-offset:3px}
+.b3-split-tag{position:absolute;top:12px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff;background:rgba(12,7,28,.72);box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+.b3-split-b{right:calc(100% - var(--x) + 12px)}
+.b3-split-a{left:calc(var(--x) + 12px);box-shadow:0 0 0 1px rgba(255,46,136,.6)}
+.b3-split[hidden]{display:none}
+
+/* reduced motion: the system setting, or the app's own option (the stage sets .b3-reduced) */
+.b3.b3-reduced .b3-dot.is-focus::before{animation:none;transform:scale(1.5);opacity:.6}
+.b3.b3-reduced .b3-dot.is-focus::after{display:none}
+.b3.b3-reduced .b3-line,.b3.b3-reduced .b3-label,.b3.b3-reduced .b3-dot,.b3.b3-reduced .b3-dot i{transition:none}
+@media (prefers-reduced-motion:reduce){
+  .b3:not(.b3-motion) .b3-dot.is-focus::before{animation:none;transform:scale(1.5);opacity:.6}
+  .b3:not(.b3-motion) .b3-dot.is-focus::after{display:none}
+  .b3:not(.b3-motion) .b3-line,.b3:not(.b3-motion) .b3-label,.b3:not(.b3-motion) .b3-dot,.b3:not(.b3-motion) .b3-dot i{transition:none}
+}

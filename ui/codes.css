@@ -1,0 +1,23 @@
+/* Clothing codes on the Clothes page (ui/codes.js), 2026-12-16: the warning on "Add code", the card of a piece only other
+   characters wear, and the list "Worn by ..." under the results (classes cw-*: npcwear.css has nw-*). No text under 12px. */
+.code-warn{display:flex;gap:6px;align-items:flex-start;margin:4px 0 0;font-size:13px;line-height:1.45;color:#ffd79a}
+.cl .code-card p.code-warn{font-size:13px;color:#ffd79a}
+.code-warn .ico{flex:none;width:16px;height:16px;margin-top:2px}
+.code-npc-tag{display:inline-block;padding:1px 7px;border-radius:999px;font:700 12px/1.5 var(--font-ui);font-style:normal;color:#1b0714;background:#8af4fb;vertical-align:1px}
+.code-facts{margin:4px 0 2px;padding:0 0 0 18px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.code-facts li{margin:1px 0}
+.code-trial{display:block;margin-top:4px;font-size:12px;color:var(--faint)}
+.cw{margin:18px 0 8px;padding:14px 16px;border-radius:16px;background:rgba(8,4,20,.45);border:1px solid var(--line-2)}
+.cw-head h3{display:flex;align-items:center;gap:8px;margin:0;font-size:16px}
+.cw-head p{margin:4px 0 8px;font-size:13px;color:var(--muted)}
+.cw-who h4{margin:10px 0 6px;font-size:14px;color:var(--ink)}
+.cw-who h4 small{font-weight:400;font-size:12px;color:var(--faint)}
+.cw-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;margin:0;padding:0;list-style:none}
+.cw-row{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.cw-code{flex:none;font:600 13px/1 ui-monospace,Consolas,monospace;color:#8af4fb;letter-spacing:.02em}
+.cw-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.cw-t b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-t small{font-size:12px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cw-copy{flex:none;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 12px/1 var(--font-ui);cursor:pointer}
+.cw-copy:hover,.cw-copy:focus-visible{border-color:#8af4fb;color:#fff}
+.cw-more{margin:10px 0 0;font-size:13px;color:var(--muted)}

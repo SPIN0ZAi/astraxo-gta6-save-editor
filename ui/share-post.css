@@ -1,0 +1,68 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN
+   GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.
+
+   2026-12-16 Easy sharing (Trial): the window of "Copy for Discord" (ui/share-post.js) and of "Make a picture"
+   (ui/share-pic.js). They stand in the layer of a car's code window (share.css .shc-dlg-*) and use its look; everything of
+   their own is scoped to .spo-* and .spi-*. The page's tokens (styles.css :root). No files, no web addresses. */
+
+/* ---- the buttons that open it: an icon and the words ---- */
+.btn.shc-post .ico,.spo-acts .btn .ico,.spi-tools .btn .ico,.spi-tools label.btn .ico{flex:none;width:16px;height:16px}
+.btn.shc-post{gap:6px}
+.btn.shc-post .ico{color:#9aa4ff}
+
+/* ---- the window ---- */
+/* .spo-layer: the z-index of a car's code window (59, under the toasts); it comes after that one, so it stands over it */
+.spo-dlg{width:min(540px,100%);gap:14px}
+.spo-ico{background:linear-gradient(135deg,#5865f2,#8b6cff);color:#fff}
+.spo-body{display:flex;flex-direction:column;gap:10px;min-width:0}
+.spo-field{display:flex;flex-direction:column;gap:6px}
+.spo-name{width:100%;font-size:16px;font-weight:600}
+.spo-look{margin-top:4px}
+/* the text as Discord shows it */
+.spo-msg{display:flex;gap:14px;padding:14px 16px;border-radius:var(--r-md);background:#313338;color:#dbdee1;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
+  font:15px/1.45 "gg sans","Segoe UI",var(--font-ui)}
+.spo-ava{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--c1,#ff2e88),var(--c2,#7b6cff));color:#fff}
+.spo-ava .ico{width:22px;height:22px}
+.spo-msg-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.spo-msg p{margin:0}
+.spo-who{display:flex;align-items:baseline;gap:8px}
+.spo-who b{color:#f2f3f5;font-weight:600}
+.spo-who small{color:#949ba4;font-size:12px}
+.spo-line1 b{color:#f2f3f5;font-weight:700;overflow-wrap:anywhere}
+.spo-line1 span{color:#dbdee1}
+.spo-code{display:inline;padding:2px 5px;border-radius:4px;background:#1e1f22;color:#dbdee1;font:13.5px/1.6 var(--font-mono);word-break:break-all;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.spo-wait{color:#949ba4;font-style:italic}
+.spo-line3{color:#b5bac1;font-size:14px}
+.spo-acts .btn{flex:1 1 auto}
+.spo-acts .btn.primary{flex:2 1 auto}
+.spo-tip{line-height:1.4}
+
+/* ---- Make a picture: the same window, wider ---- */
+.spo-wide .spo-dlg{width:min(1120px,100%)}
+.spi-stage{position:relative;min-width:0;border-radius:var(--r-lg);overflow:hidden;background:#07041a;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 24px 50px -24px #000}
+.spi-canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none}
+.spi-stage.has-shot .spi-canvas{cursor:grab}
+.spi-stage.has-shot .spi-canvas:active{cursor:grabbing}
+.spi-canvas:focus-visible{outline:3px solid var(--cyan);outline-offset:-3px}
+.spi-stage.busy::after{content:"";position:absolute;inset:0;background:rgba(7,4,26,.55)}
+.spi-move{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:5px 12px;border-radius:999px;background:rgba(7,4,26,.72);color:var(--ink-2);font-size:12.5px;white-space:nowrap;pointer-events:none;opacity:.9}
+.spi-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px}
+.spi-group{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-width:0}
+.spi-tools label.btn{cursor:pointer}
+.spi-add{border:0;background:linear-gradient(135deg,color-mix(in srgb,var(--c1) 70%,#fff 0%),var(--c2));color:#fff;font-weight:700}
+.spi-hint{max-width:300px;line-height:1.35}
+#spo-shot:focus-visible+label{box-shadow:var(--ring)}
+.spi-zoom{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.spi-zoom input{width:140px;accent-color:var(--c1,#ff2e88)}
+.spi-check{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 12px;border-radius:var(--r-sm);background:rgba(255,255,255,.05);font-size:13.5px;cursor:pointer}
+.spi-check input{width:18px;height:18px;margin:0;accent-color:var(--c1,#ff2e88)}
+.spi-acts .btn{flex:0 1 auto}
+.spi-acts .btn.primary{min-width:190px}
+
+@media (max-width:640px){
+  .spo-msg{padding:12px;gap:10px}
+  .spo-ava{width:34px;height:34px}
+  .spi-tools{flex-direction:column;align-items:stretch}
+  .spi-acts .btn{flex:1 1 auto}
+  .spi-move{display:none}
+}

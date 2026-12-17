@@ -64,6 +64,10 @@ edition's answers stay as before (merged_on: MERGED_USERS, False until he says) 
 parts, or such parts on what is no car of the model, stay share_wrong_part everywhere. The price, where it is on: a
 real car with another car's whole build added (a forged code, the second case above) keeps its pick wherever Save
 Garage's lists name a few of its parts too (in the test's mix with the real bike: all 463 builds, 227 where it is off).
+1.2.7 (2026-12-16): ON FOR EVERY BUILD (MERGED_USERS True; still a Trial). The players' cars of the owner's saves showed
+the game keeps such parts after driving and parking (save-format study: the Schutzen above and the Gauntlet Hellfire,
+added by our phone list, kept every word after they were spawned). Save Garage 1.60.0 imports such codes too, leaving
+out a part whose slot the model lacks; we keep it (MERGED_USERS says why) and name every such part (partsCheck 'others').
 """
 import hashlib
 import json
@@ -286,9 +290,11 @@ def _sg_verdict(car, vs=None):
     if vs is None:
         return None
     try:
-        vs.catalogue_check(car)
+        vs.catalogue_check({k: v for k, v in car.items() if k != 'spec'})   # 1.2.7: 1.57.0's check knows no 'spec' (1.58.0)
     except fl.FeatureError as e:
         d = getattr(e, 'detail', None)
+        if str(e) == 'share_edition_car' and not _edition_copy(int(car['model'], 16), items=[int(x[0], 16) for x in car['rows']]):
+            return {'refused': None, 'detail': None}     # 1.2.7: Save Garage 1.61.0 (a3a4db66) takes the '90 Elegy
         return {'refused': str(e)[:40], 'detail': str(d)[:60] if d is not None else None}
     except Exception:                            # noqa: BLE001 - their check on a stranger's car: unknown, never a traceback
         return None
@@ -313,9 +319,15 @@ ONLY_MIN = 1
 # holds 0 to 8 such words (engine/test_share_codes.py, the KNOWN LIMIT of part B), and looks just like a merged car
 MERGED_MAX, MERGED_SHARE = 16, 0.20
 # Who gets merged cars: the owner's own copy (tools\build_editor.ps1 -Kind owner writes OWNER_BUILD = True into its
-# build_kind.py; the tree and the users' and free builds say False). MERGED_USERS True gives them to every build: only
-# when the owner says so, after his PS5 test (2026-12-12: "i want to test first")
-MERGED_USERS = False
+# build_kind.py; the tree and the users' and free builds say False). MERGED_USERS True gives them to every build.
+# 1.2.7 (2026-12-16, the lead: Save Garage's rule since 1.60.0 "for all users, not only the owner build"; still a Trial):
+# True. Save Garage 1.60.0 (truckcode-160, vehicleshare.other_parts) keeps such a part where the model has that slot and
+# leaves the rest out. We keep every one of them, and name each (partsCheck 'others', with 'noSlot' where Save Garage
+# leaves it out): on the 629 real saves of this PC the game KEPT 11 parts of other cars whose slot the model has in no
+# list of Save Garage's or ours (a Benefactor Schutzen's bonnet, bumper, exhaust, spoiler, splitter, roof scoops, side
+# steps; a Gauntlet Hellfire's bonnet), also after the car was spawned and parked (save-format study, seen_kept.json), so
+# "no slot" does not tell which parts the game drops. The limits MERGED_MAX and MERGED_SHARE stay.
+MERGED_USERS = True
 
 
 def merged_on():
@@ -417,9 +429,36 @@ def _parts_check(car):
     merged = len(wrong) if wrong and body is None and len(wrong) <= MERGED_MAX and len(wrong) <= MERGED_SHARE * n \
         and merged_on() else 0
     refused = 'share_wrong_part' if wrong and not merged else body
+    # 1.2.7: each part of another car by name (MERGED_USERS): its slot, up to three models it is a part of, and noSlot
+    # where Save Garage 1.60.0 leaves it out (vehiclecode.other_parts: no slot of that name on this model)
+    kept_, skipped = vc.other_parts(mh, wrong)
+    slot_of, no_slot, owners = dict(kept_ + skipped), {w for w, _ in skipped}, vc.body_owners()
+    others = [{'word': _h(w), 'slot': slot_of.get(w), 'noSlot': w in no_slot,
+               'from': sorted({g.model_label(x) for x in owners.get(w, ()) if x in g.MODELS})[:3]}
+              for w in wrong[:MERGED_MAX + 1]]
     return {'n': n, 'tied': k, 'only': o, 'unknown': u, 'wrong': len(wrong), 'wrongSg': len(theirs), 'merged': merged,
             'refused': refused, 'detail': _h(wrong[0]) if wrong else None,
-            'ready': (car['model'], tuple(car['words'])) in _ready_parts()}
+            'ready': (car['model'], tuple(car['words'])) in _ready_parts(), 'others': others}
+
+
+def _edition_copy(mh, serial=None, slot=None, rec_model=None, items=()):
+    """1.2.7, Save Garage a3a4db66 EDITION COPIES (#425; Based on Save Garage by NotHGM, garage.edition_copy): True for an
+    edition car Share refuses. The GTA+ Elegy's record names a variant model of its own (0x88093e1b) and shares its
+    catalogue model with the normal '90 Elegy Yago gives in the story, so only the copy is refused: by that record model,
+    its fixed serial, its slot in the exclusive storage, or (a code, which holds none of these) the edition's kit among its
+    rows. The Dominator Buggy and the '55 Stanier name their own model: refused by model, as before. 1.2.6 refused every
+    '90 Elegy (83 records on this PC, none of them the GTA+ one)."""
+    variant = {m: e['donor']['model'] & M32 for m, e in g.EDITIONS.items() if e.get('donor') and e['donor']['model'] != m}
+    if rec_model is not None and rec_model & M32 in variant.values():
+        return True
+    if mh not in g.EDITIONS:
+        return False
+    if mh not in variant:
+        return True
+    e = g.EDITIONS[mh]
+    if (serial is not None and serial & M32 == e['serial'] & M32) or (slot is not None and slot & M32 == e['slot'] & M32):
+        return True
+    return e['kit'] & M32 in {x & M32 for x in items}
 
 
 def _vehicle_info(car, code):
@@ -437,8 +476,9 @@ def _vehicle_info(car, code):
     # a held-back model or an edition car: Save Garage's import refuses both (model_held_back, share_edition_car), and
     # car_code() below never makes such a code, so one that arrives is hand-made: no pick. In its order, so the reason
     # here is the one Save Garage gives
-    why = 'model_held_back' if mh in g.HELD_BACK else 'share_edition_car' if mh in g.EDITIONS else 'share_tracker' if tracked \
-        else None
+    # 1.2.7: an edition car by _edition_copy (the GTA+ Elegy only, not the '90 Elegy of the story)
+    why = 'model_held_back' if mh in g.HELD_BACK else 'share_edition_car' if _edition_copy(mh, items=[int(x[0], 16) for x in car['rows']]) \
+        else 'share_tracker' if tracked else None
     n1, n2 = (int(x, 16) for x in car['name'])
     placeholder = car['plate'] in vc.PLACEHOLDERS
     # a plate text word among the parts stands for a fixed plate the game shows instead of the plate bytes. Every record
@@ -446,8 +486,10 @@ def _vehicle_info(car, code):
     plate_words = sum(1 for w in words if w in nv.PLATE_TEXT_WORDS)
     # the writer leaves every plate text word out, so a code made of nothing else would give a car with no parts at all (no
     # other pick can do that: builds and saved looks come from real cars): no pick, look_refused (review 2026-12-11)
-    ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and nv.pick_entry(pick) is not None \
+    entry = nv.pick_entry(pick)
+    ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and entry is not None \
         and not nv.air_foreign(mh, words)         # 1.1.0: an aircraft in another colour never comes (look_refused)
+    twice = ok and entry.get('refused') == 'place_twice'   # 1.2.7: two words of one place (neon_vehicles ONE WORD PER PLACE)
     # the parts of a pasted car (the docstring, _parts_check): body parts of other cars that are not a merged car's, or no
     # car of this model at all -> no pick. Not for a ready build of ours (the lead, 2026-12-11, on the N.O.O.S.E Comet: "leave it as it is
     # for now")
@@ -455,17 +497,28 @@ def _vehicle_info(car, code):
     parts_why = None if check['ready'] else check['refused']
     preset = int(car['preset'], 16)
     build_preset = ((m.get('build') or {}).get('preset') or 0) & M32
-    kind, key, fp = vc.base_key(code)
+    # 1.2.7 POLICE SPEC (Save Garage 1.58.0): a car shared on its model's police spec. The phone-list writer adds it on the
+    # base spec (we never write the police build), so the spec is not carried over; the words are the same either way
+    police = car.get('spec') == 'police'
+    plain = {k: v for k, v in car.items() if k != 'spec'}
+    if police:
+        code_v1 = vc.encode(plain)                        # base and baseKey read the SGV1 layout
+    else:
+        code_v1 = code
+    kind, key, fp = vc.base_key(code_v1)
     return {'kind': 'vehicle', 'trial': True, 'code': code, 'model': car['model'], 'id': mid, 'name': nv._name(m),
             'game': nv.game_name(m), 'class': nv._cls(m), 'n': len(words), 'parts': parts,
-            'pick': pick if ok and parts_why is None else None, 'pickWhy': parts_why if ok else why or 'look_refused',
-            'partsCheck': check, 'saveGarage': _sg_verdict(car),
+            'pick': pick if ok and parts_why is None and not twice else None,
+            'pickWhy': (parts_why or ('place_twice' if twice else None)) if ok else why or 'look_refused',
+            'partsCheck': check, 'saveGarage': _sg_verdict(plain), **({'spec': 'police'} if police else {}),
             'plate': None if placeholder else car['plate'].rstrip(), 'placeholder': placeholder,
             'appName': vn.text(n1, n2), 'preset': car['preset'], 'rows': len(car['rows']),
-            'base': vc.code_base(code), 'baseKey': _h(key) if key else None,
+            'base': vc.code_base(code_v1), 'baseKey': _h(key) if key else None,
             # what the phone-list writer does not carry over from the code (it writes the parts only)
             'notCarried': {'rows': len(car['rows']), 'plate': not placeholder or bool(plate_words), 'plateWords': plate_words,
-                           'name': bool(n1 or n2), 'preset': preset != build_preset}}
+                           'name': bool(n1 or n2), 'preset': preset != build_preset,
+                           # 1.2.7: a Save Garage 1.58+ code of a car on its police spec: the car comes on its normal spec
+                           **({'spec': True} if car.get('spec') == 'police' else {})}}
 
 
 def read(text):
@@ -527,7 +580,7 @@ def _read_one(text, flat):
         cands = _vehicle_candidates(text)
         if cands is not None:                    # an SGV head: a vehicle code (its own errors, never the outfit reader's)
             car = _decode_vehicle(cands)
-            return _vehicle_info(car, vc.encode(car))
+            return _vehicle_info(car, vc.encode_any(car))      # 1.2.7: a police-spec car's code is SGV2
     except fl.FeatureError as e:
         raise _err(str(e) if str(e) in ERRORS else 'share_bad_code', getattr(e, 'detail', None)) from e
     except Exception as e:                       # noqa: BLE001 - untrusted input: never a traceback
@@ -725,7 +778,7 @@ def car_code(b, key):
         raise _err('share_unknown_model')
     if mh in g.HELD_BACK:
         raise _err('model_held_back')
-    if mh in g.EDITIONS:
+    if _edition_copy(mh, st['cols']['serial'][r], st['cols']['slot'][r], mh):   # 1.2.7: the GTA+ Elegy, not the '90 one
         raise _err('share_edition_car')
     words, plate = g.record_words(raw), g.record_plate(raw)
     if words is None or plate is None:
@@ -769,19 +822,23 @@ def car_code(b, key):
     cols = st['cols']
     car = {'model': _h(mh), 'preset': _h(cols['preset'][r]), 'name': [_h(cols['nick1'][r]), _h(cols['nick2'][r])],
            'plate': p8, 'words': [_h(w) for w in keep], 'rows': out_rows}
+    if mh in g.POLICE_SPEC and rec.get('spec') is not None and rec['spec'] & M32 == g.POLICE_SPEC[mh] & M32:
+        car['spec'] = 'police'                          # 1.2.7 (Save Garage 1.58.0): the record is on its police spec
     if any(x != '00000000' and int(x, 16) not in vn.BY_HASH for x in car['name']):
         car['name'] = ['00000000', '00000000']          # a name value the game's lists don't have: not shared
     car = vc.check_car(car, 'share_unsupported')
-    code = vc.encode(car)
+    code = vc.encode_any(car)
     try:
         says = _vehicle_info(car, code)
     except fl.FeatureError as e:                        # a model the car list does not offer: this editor cannot read it
-        says = {'pickWhy': str(e), 'saveGarage': _sg_verdict(car)}
+        says = {'pickWhy': str(e), 'saveGarage': _sg_verdict({k: v for k, v in car.items() if k != 'spec'})}
     off = nv.catalog_data()['offer'].get(mid)
     return {'code': code, 'short': _shorter(short_car(car), code), 'car': car, 'key': _h(k), 'model': _h(mh), 'id': mid,
             'name': nv._name(off) if off else mid, 'plate': None if p8 in vc.PLACEHOLDERS else p8.rstrip(),
-            'appName': vn.text(cols['nick1'][r], cols['nick2'][r]), 'length': len(code), 'base': vc.code_base(code),
-            'dropped': dropped, 'trial': True, 'pickWhy': says['pickWhy'], 'saveGarage': says['saveGarage']}
+            'appName': vn.text(cols['nick1'][r], cols['nick2'][r]), 'length': len(code),
+            'base': vc.code_base(vc.encode({k: v for k, v in car.items() if k != 'spec'})),     # 1.2.7: SGV1's layout
+            'dropped': dropped, 'trial': True, 'pickWhy': says['pickWhy'], 'saveGarage': says['saveGarage'],
+            'spec': car.get('spec')}
 
 
 # ---------------------------------------------------------------- the ready builds (engine/rims/shared_builds.json)

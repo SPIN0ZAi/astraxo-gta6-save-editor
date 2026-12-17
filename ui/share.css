@@ -130,3 +130,33 @@ html:has(#shc-dlg){overflow:hidden}
   .shc-row-pic{width:64px}
   .shc-row-t+.btn{margin-left:auto}
 }
+
+/* ---- 2026-12-16 Easy sharing (Trial): many codes in one text, each its card in one list (share.js manyCard) ---- */
+.shc-paste:has(.shc-many){grid-template-columns:minmax(0,1fr)}
+.shc-tip{display:flex;align-items:flex-start;gap:8px;line-height:1.4}
+.shc-tip .ico{flex:none;width:16px;height:16px;margin-top:2px;color:var(--cyan-hi)}
+.shc-many{display:flex;flex-direction:column;gap:12px;min-width:0}
+.shc-many-head{padding:12px 14px;border-radius:var(--r-lg);background:linear-gradient(100deg,color-mix(in srgb,var(--c1) 22%,transparent),color-mix(in srgb,var(--c2) 12%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 40%,transparent)}
+.shc-many-head .shc-res-t b{font-size:1.15rem}
+.shc-many-head{flex-wrap:wrap}
+.shc-many-head .shc-res-t{flex:1 1 240px}
+.shc-add-all{min-width:190px}
+.shc-many-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:12px;align-items:start;margin:0;padding:0;list-style:none}
+.shc-many-item{display:flex;gap:10px;min-width:0}
+.shc-many-n{flex:none;display:grid;place-items:center;width:28px;height:28px;margin-top:6px;border-radius:50%;background:rgba(255,255,255,.08);color:var(--ink-2);font:700 13px/1 var(--font-num)}
+.shc-many-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.shc-many-name{margin:4px 0 0;overflow-wrap:anywhere}
+.shc-many-name b{font-size:1.05rem}
+/* in a list the pieces are small chips, so a card of 16 pieces does not push the others away */
+.shc-many .shc-pieces{display:flex;flex-wrap:wrap;gap:5px}
+.shc-many .shc-piece{flex:0 1 auto;gap:6px;padding:3px 9px 3px 3px;border-radius:999px;font-size:12.5px;line-height:1.3}
+.shc-many .shc-piece-pic{width:24px;height:24px;border-radius:50%}
+.shc-many .shc-piece-pic .pic-box{width:24px}
+.shc-many .shc-piece-pic>.ico{width:14px;height:14px}
+.shc-many .shc-piece .tag{min-height:17px;padding:0 5px;font-size:10px}
+.shc-many-bad{box-shadow:inset 0 0 0 1px rgba(255,92,122,.35)}
+.shc-many-bad .shc-res-ico{background:rgba(255,92,122,.14);color:#ff9fb2}
+.shc-many-bad .shc-res-t small{color:#ffc2cf}
+.shc-many-body .shc-res-ico{background:rgba(183,155,255,.16);color:var(--violet)}
+.shc-all-said{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:var(--r-md);background:rgba(255,213,138,.06);box-shadow:inset 0 0 0 1px rgba(255,213,138,.28)}
+.shc-all-said.ok{background:rgba(70,230,160,.07);box-shadow:inset 0 0 0 1px rgba(70,230,160,.3)}

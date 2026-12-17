@@ -616,7 +616,9 @@ for r in fw['items']:
 tsrc = {t['code']: t for t in GA['types']}
 left += [t[0] for t in fg['types'][1:] if om(tsrc[t[0]]['name_src']) and t[1] != t[0]]
 n_om = sum(1 for m in BUILD if om(m['name_src'])) + sum(1 for x in WP['weapons'] if om(x['name_src']))
-check(n_om > 200 and not left, 'switch SHIP_ONLYMOISTIES=False: no OnlyMoisties name or maker left (%s)' % left[:5])
+# allcars (2026-12-16): every vehicle name is now the game's own text (name_src 'game', tools/vehicle_names.py), so
+# OnlyMoisties names are left in the guns (85) only; the check that none of them ships with the switch off stays
+check(n_om > 80 and not left, 'switch SHIP_ONLYMOISTIES=False: no OnlyMoisties name or maker left (%s)' % left[:5])
 check(FC['counts']['vehicles']['items'] == 194 and FC['counts']['weapons']['items'] == 114
       and FN.version() != N.version(), 'switch: same cars and guns, new version')
 om_codes = {x['code'] for x in GA['garments'] if om(x['code_src'])}
@@ -638,7 +640,7 @@ om_words |= {t['name'] for t in GA['types'] if om(t['name_src'])} | {x['name'] f
 free = {m[k] for m in V['models'] for k in ('name', 'label', 'maker') if m.get(k) and not om(m.get(k + '_src'))}
 free |= {x['name'] for x in WP['weapons'] if not om(x['name_src'])} | {nc._id_words(nc._short(x['id'])) for x in WP['weapons']}
 free |= {x[k] for x in PR['presets'] for k in ('name', 'detail') if x.get(k) and not om(x.get(k + '_src'))}  # Neon Tide's
-check(not ((om_words - free) & f_strings) and len(om_words - free) > 600,
+check(not ((om_words - free) & f_strings) and len(om_words - free) > 250,     # allcars: no vehicle names among them now
       'switch off: no OnlyMoisties-tagged text at all in the catalog (%d strings)' % len(om_words - free))
 check(FC['counts']['presets']['items'] == 50 and FC['counts']['garments']['groups'] == 13,
       'switch off: presets (Neon Tide\'s own words) and garment groups still listed')

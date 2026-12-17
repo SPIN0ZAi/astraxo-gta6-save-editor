@@ -7,7 +7,7 @@
 
 也可以在浏览器打开本目录的 `index.html`，在文件地址末尾加上 `?mock=1`，离线预览。
 
-演示默认显示修改存档页。页面顶部有场景下拉框和前后切换按钮，涵盖 181 个场景，包括所有文档中的 stage、hint、任务错误和 HTTP 409 错误，以及网段不一致、网段未知、程序未运行、退出完成和退出受阻，还有 GarlicSaves 密钥卡片的各个状态（没有密钥、等待确认代码、登录未完成、密钥就绪、no_key 错误），以及 0.3.2 引擎的新状态：传回时的 no_ipv6 提示、Save Swap 的 save_unreadable 错误、upload_changed 错误（“恢复原档”和“重新传回”两个按钮）、未开通账号在恢复原档之后的传回页（只能传回 PS5 自己的存档，免费），和打开 History 页的场景（用户版记录的“用掉 1 次”和“在编辑器外被改动”两种记录），以及 0.3.2 复查加的两个场景：账号没有可用次数时的 upload_changed（“恢复原档”是唯一的按钮，文案不提“重新传回”），和切换账号的任务在重启后没完成（恢复按钮“选择主机用户”（英文 Choose account）打开 Switch account，不再发一个不带账号的 /api/account），以及 0.3.3 GarlicSaves 等待的两个场景：GarlicSaves 的主机卡在取文件（GarlicSaves 很慢）和已另发一个备用任务。传回页的次数说明按引擎的规则写：传回的存档和这次下载时 PS5 发来的原文件完全相同才免费，其余一律用掉 1 次；可能用掉次数时，次数说明下方给一个“恢复原档”的次要按钮。电源提示出现时，面板固定在底部，仍可切换。按钮仅改变假数据；演示不会调用 fetch、轮询后端或发送 API 请求。阶段由场景面板手动推进，便于逐个验收。
+演示默认显示修改存档页。页面顶部有场景下拉框和前后切换按钮，涵盖 192 个场景，包括所有文档中的 stage、hint、任务错误和 HTTP 409 错误，以及网段不一致、网段未知、程序未运行、退出完成和退出受阻，还有 GarlicSaves 密钥卡片的各个状态（没有密钥、等待确认代码、登录未完成、密钥就绪、no_key 错误），以及 0.3.2 引擎的新状态：传回时的 no_ipv6 提示、Save Swap 的 save_unreadable 错误、upload_changed 错误（“恢复原档”和“重新传回”两个按钮）、未开通账号在恢复原档之后的传回页（只能传回 PS5 自己的存档，免费），和打开 History 页的场景（用户版记录的“用掉 1 次”和“在编辑器外被改动”两种记录），以及 0.3.2 复查加的两个场景：账号没有可用次数时的 upload_changed（“恢复原档”是唯一的按钮，文案不提“重新传回”），和切换账号的任务在重启后没完成（恢复按钮“选择主机用户”（英文 Choose account）打开 Switch account，不再发一个不带账号的 /api/account），以及 0.3.3 GarlicSaves 等待的两个场景：GarlicSaves 的主机卡在取文件（GarlicSaves 很慢）和已另发一个备用任务。传回页的次数说明按引擎的规则写：传回的存档和这次下载时 PS5 发来的原文件完全相同才免费，其余一律用掉 1 次；可能用掉次数时，次数说明下方给一个“恢复原档”的次要按钮。电源提示出现时，面板固定在底部，仍可切换。按钮仅改变假数据；演示不会调用 fetch、轮询后端或发送 API 请求。阶段由场景面板手动推进，便于逐个验收。
 
 0.4.0 目录页（见 notes\contract-0.4.0.md）：解锁面板的分页改为 载具（手机列表 + 车库副本）、武器（配件与涂装）、服装（按名称）、套装（游戏保存过的整套造型）、纹身（原来的“套装”分页，加的是 slotid_tattoo 纹身）和奖杯与挑战。列表在点分页、滚动到“解锁内容”或按“显示载具”“重试”时才读取（POST /api/catalog、/api/wardrobe_list），render() 从不读取。每张图片只由 picBox 画出，并且总带着它的来源标签（via GTA Wiki、via XenoKing、(c) GTABase.com）；点标签只发 POST /api/open_credit {kind, id}，由引擎打开来源页，页面里没有任何网址。试用项显示徽章，政策不允许时锁定（没有复选框）；工具里新增“关于与鸣谢”和店主版的“测试模式”（按 PS5 账号开启，aria-pressed 按钮）。新样式在 catalog.css（styles.css 不变）。演示新增 11 个场景：手机列表载具、手机列表已满、武器配件与涂装、保存的套装、按名称列出服装、列表读取失败、新内容尚未开放、测试模式已开启、工具 · 测试模式、工具 · 关于与鸣谢、传回成功后在 Scooter Bros 订车，以及 22 个新错误码各一个错误场景（save_phone_full、not_released、trial_not_allowed、no_credit_page、no_test_account 等）。
 
@@ -48,6 +48,8 @@
 - `mock.js`：演示数据与完整场景集合。
 - `completion.js`：Completion 分页（试用；来自 Save Garage by NotHGM，GPL-3.0），由 `app.js` 调用。
 - `garage-page.js`、`garage-page.css`、`garage-page.locales.js`：载具页的 Garage、Upgrades、More garages 三个标签（2026-12-11，试用）：一排车库、每辆车一个发光画框、点开的车辆卡片（搬到别的车位就在卡片里选）。只负责显示；改动仍走 `app.js` 的车库规划、换车和升级。使用步骤参考 Save Garage by NotHGM 的 Garage 页，代码和外观自写；文案 10 种语言。
+- `takeout.js`、`takeout.css`、`takeout.locales.js`：Clothes 页的第四个筛选“Take out”（2026-12-16，试用）：把已拥有的衣服从衣柜拿出去。能不能拿、为什么不能，由引擎说（`/api/wardrobe_list` 的 `out`）；这里只画卡片、记下选了什么，由 `app.js` 随 Prepare 发出 `takeout`。引擎没有给 `out` 时（旧引擎、图书馆存档）这个筛选不出现。文案 10 种语言。
+- `radio.js`、`radio.css`、`radio.locales.js`：Radio 分类（2026-12-16，试用）：The Vault Radio、歌单 The Sniper of La Perle、剧情里以后才开放的歌。打开这一页时读一次 `/api/radio`；由 `app.js` 随 Prepare 发出 `radio`。图书馆存档没有这个分类。文案 10 种语言（带复数形式）。
 - `share-parts.js`：车辆部件代码（SGP1、SGP2、SGP3）和分享文件的卡片（试用；格式来自 Save Garage by NotHGM，GPL-3.0），由 `share.js` 和 `app.js` 调用。
 - `car3d.js`、`car3d.locales.js`：Car Studio 的 3D 舞台（2026-12-13，试用；模型和 `sg3d/` 来自 Save Garage by NotHGM，GPL-3.0）。`app.js` 用 car3dHost 告诉它开着哪辆车、选了什么；它决定用哪些文件（plan、filesFor）、画车、转镜头。开关和 Outfit studio 的 3D 是同一个（`stage3d.js`）；关着时不发任何请求。店主版默认开，用户版先问。车身颜色只是预览，不能保存。单独看一辆车：`tools/car3d_preview.py`。
 - `characters.js`：Characters 分类（试用，只有店主版；2026-12-11）。引擎发来外观（`state.characters`）时才由 `app.js` 加载；其他版本没有这个文件，也不会去要它。演示：`?mock=1&ch=1`。
@@ -67,7 +69,7 @@ node --check ui/locales.js
 node --check ui/ps5-paths.js
 ```
 
-自检使用内存中的 DOM 测试替身及拦截后的 fetch，不连接任何服务。检查 181 个场景 × 10 种语言的 HTML 标签结构、JS 解析、完整 key 集合、非空翻译、渲染文本、版本号、表单、场景切换、金额校验、传输保护、倒计时和正常模式加载时只发 GET。还检查网段保护、焦点循环、语言持久化、存储不可用、默认英文、退出取消/成功/busy/失败/重复点击，以及首次与运行中断线、恢复和退出后停止轮询。
+自检使用内存中的 DOM 测试替身及拦截后的 fetch，不连接任何服务。检查 192 个场景 × 10 种语言的 HTML 标签结构、JS 解析、完整 key 集合、非空翻译、渲染文本、版本号、表单、场景切换、金额校验、传输保护、倒计时和正常模式加载时只发 GET。还检查网段保护、焦点循环、语言持久化、存储不可用、默认英文、退出取消/成功/busy/失败/重复点击，以及首次与运行中断线、恢复和退出后停止轮询。
 
 中文残留检查排除原样保留的游戏标题和语言选项自称。非中日语言禁止界面文字中出现汉字；日语允许正常日文汉字，并检查是否误用了中文句子。此检查不替代母语审校。测试中的 POST 只进入内存函数，没有网络连接能力。
 

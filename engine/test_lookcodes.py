@@ -34,6 +34,7 @@ import app  # noqa: E402
 import lookcodes as L  # noqa: E402
 import money  # noqa: E402
 import neon_outfits as NO  # noqa: E402
+import outfit_room  # noqa: E402
 import sharecodes as S  # noqa: E402
 from sgx import equip  # noqa: E402
 from sgx import gamewardrobeitems  # noqa: E402
@@ -204,7 +205,8 @@ def written(b, r):
     adds = {int(p['id'], 16) for p in r['pieces'] if p['add']}
     if z[2][who] != a[2][who] | adds or z[2][WHO[1 - WHO.index(who)]] != a[2][WHO[1 - WHO.index(who)]]:
         out.append('the wardrobes are not the old ones and the added pieces')
-    alone = items.apply(b, {'add': [{'owner': who, 'item': h8(g)} for g in sorted(adds, key=[int(i, 16) for i, _ in t['kits']].index)]})[0] if adds and a[0][(who, slot)] != z[0][(who, slot)] else b
+    # 2026-12-16: the Wardrobe's own add with the Outfit editor's item limit (outfit_room), as the write has it
+    alone = outfit_room._Items(items).apply(b, {'add': [{'owner': who, 'item': h8(g)} for g in sorted(adds, key=[int(i, 16) for i, _ in t['kits']].index)]})[0] if adds and a[0][(who, slot)] != z[0][(who, slot)] else b
     if z[3] != state(alone)[3] or (not adds and a[3] != z[3]):
         out.append('another section changed')
     if n != (a[0][(who, slot)] != z[0][(who, slot)]):
@@ -360,18 +362,39 @@ cartel = next(o for o in OE.D.OUTFITS if o['who'] == who and any(g == 'aa9decef'
 r = apply(p1, who, free, osh.encode(who, cartel['kits'], cartel['label'], cartel['flag']))
 check(0xaa9decef not in ev.owned and [(x['id'], x['why']) for x in r['left'] if x['why'] == 'hides_outfit'] == [('aa9decef', 'hides_outfit')] and r['target']['allow'] is True and not written(b1, r),
       'F. the game\'s own "%s" with the vest she does not own: the rest goes in (it needs the switch then)' % cartel['name'], (r['left'], r['target']))
-# a character whose list is full already: clothes it owns go in, what would have to be added stays out, and the write goes through
+# a character whose list is full already: clothes it owns go in, what would have to be added stays out, and the write goes through.
+# 2026-12-16 (Outfit studio 2): full by Save Garage's number; the Outfit editor's own number is outfit_room's now (7,217 + 300,
+# what the PS5 itself wrote), so there the new clothes go in. Past outfit_room's number (lowered here to the list's own count,
+# no real save is past it) they stay out as before, and the check of one place now says item_limit too (it said nothing).
 full = next(((p, b, n) for p, b in SAVES for n in (0, 1) if items.item_over(sgmoney.item_counts(b)[n], 1) and any(slots(b, n)[:2])), None)
 if check(full is not None, 'F. a save here has a character whose list of things is full (%d or more)' % items.ITEM_MAX):
     p, b, n = full
     e_, s_ = evidence(b, WHO[n]), next(x for x in slots(b, n) if x)
     mine = [g for g in sorted(e_.owned) if e_.catalog(g) == 'mine' and not e_.garment(g, OE.BASE)][:1]
-    new = [g for g in sorted(items.ITEMS) if e_.catalog(g) == 'mine' and g not in e_.owned and g not in KEEP and not e_.garment(g, OE.BASE)][:2]
-    r = apply(p, WHO[n], s_, osh.encode(WHO[n], [[h8(g), h8(OE.BASE)] for g in new[:1] + mine + new[1:]], GEN, 0))
-    one_ = apply(p, WHO[n], s_, '0x' + h8(new[0]))
-    check(mine and len(new) == 2 and [(x['id'], x['why']) for x in r['left']] == [(h8(g), 'item_limit') for g in new] and [k[0] for k in r['target']['kits']] == [h8(mine[0])] and not written(b, r)
-          and one_['why'] == 'item_limit' and one_['add'] is False and app.outfit_editor_check('T', {WHO[n]: {'slots': {s_: {'kits': [[h8(new[0]), h8(OE.BASE)]], 'label': GEN}}}}) == {'problems': {WHO[n]: {s_: []}}},
-          'F. a full list (%s, %d things): clothes not owned stay out (item_limit; the plain check says nothing about it), the owned ones go in' % (WHO[n], sgmoney.item_counts(b)[n]), (r['left'], r['target'], one_))
+    at_ = lambda g: equip._kit_slot(g, e_.rowmap) or int(items.ITEMS[g]['s'], 16)      # each at its own wardrobe place
+    new = []
+    for g in sorted(items.ITEMS):
+        if len(new) < 2 and e_.catalog(g) == 'mine' and g not in e_.owned and g not in KEEP and not e_.garment(g, OE.BASE) \
+                and at_(g) not in {at_(x) for x in mine + new}:
+            new.append(g)
+    code_ = osh.encode(WHO[n], [[h8(g), h8(OE.BASE)] for g in new[:1] + mine + new[1:]], GEN, 0)
+    seen_ = outfit_room.SEEN
+    outfit_room.SEEN = sgmoney.item_counts(b)[n] - outfit_room.HEAD
+    try:
+        r = apply(p, WHO[n], s_, code_)
+        one_ = apply(p, WHO[n], s_, '0x' + h8(new[0]))
+        chk_ = app.outfit_editor_check('T', {WHO[n]: {'slots': {s_: {'kits': [[h8(new[0]), h8(OE.BASE)]], 'label': GEN}}}}, True)
+        ok_ = (mine and len(new) == 2 and [(x['id'], x['why']) for x in r['left']] == [(h8(g), 'item_limit') for g in new] and [k[0] for k in r['target']['kits']] == [h8(mine[0])]
+               and not written(b, r) and one_['why'] == 'item_limit' and one_['add'] is False
+               and (chk_['refused'] or {}).get('code') == 'item_limit' and chk_['refused']['piece'] == h8(new[0]))
+    finally:
+        outfit_room.SEEN = seen_
+    check(ok_, 'F. a full list (%s, %d things, past the Outfit editor\'s number): clothes not owned stay out (item_limit; the check of one place says so too), the owned ones go in'
+          % (WHO[n], sgmoney.item_counts(b)[n]), (r['left'], r['target'], one_, chk_))
+    r = apply(p, WHO[n], s_, code_)
+    check(not r['left'] and [k[0] for k in r['target']['kits']] == [h8(g) for g in new[:1] + mine + new[1:]] and [x['add'] for x in r['pieces']] == [True, False, True]
+          and not written(b, r) and app.outfit_editor_check('T', {WHO[n]: {'slots': {s_: {'kits': [[h8(new[0]), h8(OE.BASE)]], 'label': GEN}}}}) == {'problems': {WHO[n]: {s_: []}}},
+          'F. the same list under the Outfit editor\'s own number (outfit_room, %d): the new clothes go in and are written' % outfit_room.cap(0), (r['left'], r['target']))
 have = next(((p, b, n, g) for p, b in SAVES for n in (0, 1) if slots(b, n)[0] for g in sorted(KEEP)
              if g in evidence(b, WHO[n]).owned and not evidence(b, WHO[n]).garment(g, int((OE.read(b)['characters'][n]['shown'].get(h8(g)) or [h8(OE.BASE)])[0], 16))), None)
 if check(have is not None, 'F. a save here has a character that owns a story piece or a hideout watch'):
@@ -500,8 +523,8 @@ try:
     s_, j = post('/api/outfit_editor_check', {'slot': SL, 'edit': bad, 'soft': True})
     s2, j2 = post('/api/outfit_editor_check', {'slot': SL, 'edit': bad})
     s3, j3 = post('/api/outfit_editor_check', {'slot': SL, 'edit': fine})
-    check(s_ == 200 and j['refused']['piece'] == h8(story) and (s2, j2) == (409, {'error': 'outfit_refused', 'detail': j['refused']['text']}) and (s3, j3) == (200, {'problems': {who: {free: []}}}),
-          'I. POST /api/outfit_editor_check: soft answers with the refusal, without it 409 outfit_refused as before', (s_, j, s2, j2, s3, j3))
+    check(s_ == 200 and j['refused']['piece'] == h8(story) and (s2, j2) == (409, {'error': 'outfit_refused', 'detail': j['refused']['text'], 'why': 'story_garment', 'piece': h8(story)}) and (s3, j3) == (200, {'problems': {who: {free: []}}}),
+          'I. POST /api/outfit_editor_check: soft answers with the refusal, without it 409 outfit_refused as before, with why and piece (2026-12-16)', (s_, j, s2, j2, s3, j3))
     check(open(os.path.join(TMP, 'SARC0000'), 'rb').read() == b1 and os.listdir(TMP) == ['SARC0000'], 'I. the routes wrote nothing')
 finally:
     if srv:

@@ -59,7 +59,7 @@ def _item(of, x):
         if of == 'outfits':
             code = osh.encode_sg1(x['character'], x['kits'], x['label'], x['flag'])     # SG1, as sharecodes reads it back
         else:
-            code = vc.encode({k: x[k] for k in vsh.CAR_KEYS})
+            code = vc.encode_any({k: x[k] for k in vc.ALL_KEYS if k in x})     # 1.2.7: a police-spec car as SGV2
         if len(code) > (osh.MAX_CODE if of == 'outfits' else vc.MAX_CODE):      # a file may hold more than a code can
             raise _err('share_too_long')
         return dict(sharecodes.read(code), **said)
@@ -67,6 +67,27 @@ def _item(of, x):
         return dict({'kind': None, 'problem': str(e), 'detail': str(getattr(e, 'detail', '') or '')}, **said)
     except Exception as e:                              # noqa: BLE001 - untrusted input: never a traceback
         return dict({'kind': None, 'problem': 'share_bad_code', 'detail': type(e).__name__}, **said)
+
+
+def _police_specs(text):
+    """1.2.7 (Save Garage 1.58.0 f472c372, LIVERIES AND THE POLICE SPEC): a car file of Save Garage 1.58.0 or later may give
+    a car "spec": "police". Save Garage 1.57.0's reader here (engine/sgx, kept unchanged) refuses that key, so it is taken
+    out first and put back after: (the text for that reader, {car index: 'police'}). Any other value, or the key anywhere
+    but on a car, refuses the file as Save Garage does (share_bad_file); the model is checked with the car (vc.check_car)."""
+    try:
+        x = json.loads(text.lstrip('\ufeff'))
+    except (ValueError, RecursionError) as e:
+        raise _err('share_bad_file', 'not JSON') from e
+    cars = x.get('vehicles') if isinstance(x, dict) else None
+    if not isinstance(cars, list) or not any(isinstance(c, dict) and 'spec' in c for c in cars):
+        return text, {}
+    specs = {}
+    for i, c in enumerate(cars):
+        if isinstance(c, dict) and 'spec' in c:
+            if c['spec'] != 'police':
+                raise _err('share_bad_file', 'vehicle %d: spec' % (i + 1))
+            specs[i] = c.pop('spec')
+    return json.dumps(x, ensure_ascii=False), specs
 
 
 def read(text):
@@ -77,7 +98,13 @@ def read(text):
         raise _err('share_too_big')
     try:
         of = _kind(text)
+        specs = {}
+        if of == 'vehicles':
+            text, specs = _police_specs(text)
         found = osh.parse_file(text) if of == 'outfits' else vsh.parse_file(text)
+        for i, sp in specs.items():                     # 1.2.7: back on its car, checked as a code's (share_bad_file)
+            found[i] = dict(found[i], spec=sp)
+            vc.check_car({k: found[i][k] for k in vc.ALL_KEYS if k in found[i]}, 'share_bad_file')
     except fl.FeatureError as e:
         raise _err(str(e) if str(e) in ERRORS else 'share_bad_file', getattr(e, 'detail', None)) from e
     except Exception as e:                              # noqa: BLE001 - untrusted input: never a traceback

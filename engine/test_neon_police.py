@@ -86,7 +86,7 @@ OWNER = {'phone': True, 'phone_rule': 'cars', 'phone_trials': True, 'items_max':
 USER = {'phone': True}            # the user build's defaults: rule rows, no trials, Items refused above 5,832
 IDS = ('buffalo6_police', 'tempesta_police', 'tempesta')
 LEARNED = {'aleutian': 148, 'apc': 54, 'bison1800': 150}     # police builds learned 2026-12-02: their part counts
-NAMES = {'buffalo6_police': "'19 Bravado Buffalo (police)", 'tempesta_police': 'Pegassi Tempesta (police)',
+NAMES = {'buffalo6_police': "'19 Buffalo (police)", 'tempesta_police': 'Tempesta (police)',
          'tempesta': 'Gold Rush Tempesta'}     # 0.8.9: the plain tempesta's build is the game's Gold Rush Tempesta (its preset and parts): one car, that name
 BADGE = {'buffalo6_police': 'police', 'tempesta_police': 'police', 'tempesta': 'shared'}
 NT_SRC = os.path.join(os.path.dirname(W), 'neon-tide-0.5.18', 'neon-save-editor', 'src')
@@ -168,6 +168,19 @@ MODELS = {m['id']: m for m in RAW['models']}
 
 
 def expected(i):
+    """expected0(i), and since 1.2.7 (Save Garage TRUNKS OF ADDED CARS / POLICE TRUNKS 1.59.1) a model without MOD_ROWS
+    gets one trunk row: vehicle_trunk_storage_<n> at slotid_trunk, not equipped, n from Save Garage's own MODELS table
+    (read here from engine/sgx, not from the writer), none for a trunkless model."""
+    e = expected0(i)
+    if not e['rows']:
+        from sgx import garage as SG
+        n = (SG.MODELS.get(e['model']) or {}).get('trunk') or 0
+        if n in (2, 4, 6, 10):
+            e['rows'] = [(J('vehicle_trunk_storage_%d' % n) & 0xffffffff, J('slotid_trunk') & 0xffffffff, False)]
+    return e
+
+
+def expected0(i):
     """What the writer must write for offered id i (no aircraft), from vehicles.json alone: model, spec, row item, serial
     (None: one of its own), preset, the record's section-1 parts, the rows under it."""
     base = MODELS[i[:-len('_police')]] if i in ('buffalo6_police', 'tempesta_police') else MODELS[i]
@@ -441,10 +454,10 @@ def full_check(name, old, new, log, rule='rows'):
             under = [x for x, p in enumerate(m1[PARENT]) if 0 <= p < len(par1) and par1[p] == a['guid']]
             check(par1.count(a['guid']) == 1 and par1[len(par0):].count(a['guid']) == 1
                   and [(m1[ITEM][x] & 0xffffffff, m1[SLOT][x] & 0xffffffff, m1[QTY][x], m1[FLAG][x]) for x in under]
-                  == [(it, sl, 1, fl) for it, sl, fl in e['rows']] and len(under) == TEM_ROWS
+                  == [(it, sl, 1, fl) for it, sl, fl in e['rows']] and len(under) in (TEM_ROWS, 1)
                   and all(t1[PARENT][x] != par1.index(a['guid']) for x in range(len(t1[GUID])))
                   and not any(m1[GUID][x] in par1 for x in under),
-                  name + ' %s: the 26 MOD_ROWS (27 less the tracker row) under the new row in order (quantity 1), its guid in ParentGuids once, '
+                  name + ' %s: the 26 MOD_ROWS (27 less the tracker row), or (1.2.7) its one trunk row, under the new row in order (quantity 1), its guid in ParentGuids once, '
                          'nothing else under it, nothing under them' % a['id'])
             check(not TRACKER_ROWS & {m1[ITEM][x] & 0xffffffff for x in under},
                   name + ' %s: no vehiclemod_*_tracker row under the new car' % a['id'])
@@ -664,11 +677,12 @@ def case_catalog():
     # is withheld as our plain Pumper part for part
     # 0.6.5: a police build (the record naming <model>_police_spec) is no longer offered: the 3 learned police versions and
     # the 3 models whose own build names a police spec are withheld 'police_spec' (neon_vehicles.POLICE_LOOKS)
-    NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville')    # 0.8.9: a part list with no wheel
+    NO_WHEELS = ('taco', 'boxville', 'boxville_u_cherry_popper_boxville',
+                 'airtug', 'forklift', 'furrowtc2350', 'telehandler', 'tractor2')   # allcars: stock lists with no wheel    # 0.8.9: a part list with no wheel
     spec_held = {'aleutian_police', 'apc_police', 'bison1800_police', 'montagne_police', 'riot', 'ambulance2'}
     check(cat['ok'] and all(i in off for i in IDS) and not any(i + '_police' in off for i in LEARNED)
           and {k: v for k, v in cat['withheld'].items() if '_so_' not in k} == dict({'firetruk2_pv0': 'same_as_plain'}, **{i: 'police_spec' for i in spec_held}, **{i: 'no_wheels' for i in NO_WHEELS}) and sum('_so_' in k for k in cat['withheld']) == 161 and {v for k, v in cat['withheld'].items() if '_so_' in k} == {'offered_already', 'standout'}
-          and not spec_held & set(off) and sum(1 for k, m in off.items() if not m.get('variant') and '_so_' not in k) == 362 and sum('_so_' in k for k in off) == 92 and sum(1 for k in off if '_u_' in k) == 149
+          and not spec_held & set(off) and sum(1 for k, m in off.items() if not m.get('variant') and '_so_' not in k) == 382 and sum('_so_' in k for k in off) == 92 and sum(1 for k in off if '_u_' in k) == 149
           and sum(1 for k, m in off.items() if m.get('variant') and '_pv' in k) == 18     # 0.8.9: 4 twins merged, 6 models with their wheel, 2 Boxvilles out
           and not [k for k, m in off.items() if (m.get('build') or {}).get('spec') in {J(x['id'] + '_police_spec') for x in RAW['models']}],
           'catalog: the 3 offered (352 in all with the 152 unique cars and the 7 cars learned from saves, + 20 police configurations, + 20 standouts (0.8.4); 0.8.9: + 8 models and 72 looks); '
@@ -898,8 +912,9 @@ def case_limits(saves):
     i8 = nv.phone_state(b8)['itemsNow']
     check(raises('items_limit', nv.add_phone_cars, b8, ['tempesta_police'], items_max=i8 + 26)
           and nv.add_phone_cars(b8, ['tempesta_police'], items_max=i8 + 27)[1]['items'] == [i8, i8 + 27]
-          and nv.add_phone_cars(b8, ['buffalo6_police'], items_max=i8 + 1)[1]['items'] == [i8, i8 + 1],
-          'items: a Tempesta needs 27 Items (1 row + 26 under it): refused at +26, fits at +27; the Buffalo 1')
+          and raises('items_limit', nv.add_phone_cars, b8, ['buffalo6_police'], items_max=i8 + 1)
+          and nv.add_phone_cars(b8, ['buffalo6_police'], items_max=i8 + 2)[1]['items'] == [i8, i8 + 2],
+          'items: a Tempesta needs 27 Items (1 row + 26 under it): refused at +26, fits at +27; the Buffalo 2 (1.2.7: its trunk row)')
     seed(307)
     l = nv.add_phone_cars(saves['save01.dat'], ['buffalo6_police'], rule='cars')[1]
     check(l['itemsOver'] and raises('items_limit', nv.add_phone_cars, saves['save01.dat'], ['buffalo6_police'], items_max=5832),
@@ -919,8 +934,8 @@ def case_undo(saves):
     seed(401)
     only_b, _ = nv.add_phone_cars(b8, ['buffalo6_police'])
     seed(400)
-    check(nv.remove_phone_cars(new, [k2])[0] != only_b and len(view(nv.remove_phone_cars(new, [k2])[0])[1][GUID]) == len(view(b8)[1][GUID]),
-          'undo: taking the Tempesta away takes its 26 rows too')
+    check(nv.remove_phone_cars(new, [k2])[0] != only_b and len(view(nv.remove_phone_cars(new, [k2])[0])[1][GUID]) == len(view(b8)[1][GUID]) + 1,
+          'undo: taking the Tempesta away takes its 26 rows too (1.2.7: the Buffalo\'s one trunk row stays)')
     # another edit appended after ours (a ParentGuids entry and a row under it): undo leaves exactly that edit
     other_p, other_r = 0x1234567890abc, 0x0fedcba987654
     seed(402)
@@ -1074,8 +1089,12 @@ def case_items(saves, padded):
     c = {x['id']: x for x in nv.catalog()['items']}
     tem = {'tempesta', 'tempesta_police'} | {k for k in c if k.startswith('tempesta_u_')}      # + its unique versions (2026-12-02)
     tem |= {'tempesta_pv22'}                     # 0.6.5: the slicktop configuration (0.8.9: configuration 3 is the Valiant Tempesta, Gold Rush the plain one)
-    check(len(c) == 472 and sum('_so_' in k for k in c) == 92 and len(tem) == 6 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1) for x in c.values()),
-          'catalog: itemsAdd 27 for the 6 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 1 for each of the other 466 (0.8.4: + 20 standouts, 0.8.9: + 80)')
+    from sgx import garage as SG                 # 1.2.7: + 1 for the trunk row of a model Save Garage's table gives one
+    trunk = lambda x: 1 if ((SG.MODELS.get(nv.catalog_data()['offer'][x['id']]['hash']) or {}).get('trunk') in (2, 4, 6, 10)
+                            or nv.catalog_data()['offer'][x['id']]['hash'] in SG.STANDOUT_TRUNK_6) else 0
+    check(len(c) == 492 and sum('_so_' in k for k in c) == 92 and len(tem) == 6 and all(x['itemsAdd'] == (27 if x['id'] in tem else 1 + trunk(x)) for x in c.values())
+          and sum(1 for x in c.values() if x['id'] not in tem and trunk(x)) > 300,
+          'catalog: itemsAdd 27 for the 6 Tempestas (1 row + 26 MOD_ROWS, the tracker row left out), 2 for a car with a trunk (1.2.7), 1 for a bike, boat or aircraft (allcars: 492 items, + 20)')
     b8, out = saves['save08.dat'], []
     i8 = nv.phone_state(b8)['itemsNow']
     for sd, picks in enumerate((['buffalo6_police'], ['tempesta_police'], ['tempesta'], ['akane'], ['tempesta', 'buffalo6_police'])):
@@ -1083,8 +1102,8 @@ def case_items(saves, padded):
         new, log = nv.add_phone_cars(b8, picks)
         out.append((picks, log['items'], nv.phone_state(new)['itemsNow'], sum(c[i]['itemsAdd'] for i in picks)))
     check(all(it == [i8, i8 + add] and now == i8 + add for _, it, now, add in out),
-          'catalog itemsAdd = the Items the add writes (log and registry): buffalo6_police 1, either Tempesta 27, akane 1, '
-          'a Tempesta and the Buffalo 28', out)
+          'catalog itemsAdd = the Items the add writes (log and registry): buffalo6_police 2, either Tempesta 27, akane 2, '
+          'a Tempesta and the Buffalo 29 (1.2.7: trunk rows)', out)
     seed(726)
     ok, err = attempt(nv.add_phone_cars, padded[5805], ['tempesta'], items_max=nv.ITEMS_TESTED)
     check(ok is not None and ok[1]['items'] == [5805, 5832]
@@ -1095,7 +1114,7 @@ def case_items(saves, padded):
 
 def case_steps(saves):
     print('-- K the PS5 steps: what they ask to check, on these copies', flush=True)
-    for sd, (f, i, (r0, c0, i0), add) in enumerate((('save02.dat', 'buffalo6_police', (20, 19, 5786), 1),   # SARC0005
+    for sd, (f, i, (r0, c0, i0), add) in enumerate((('save02.dat', 'buffalo6_police', (20, 19, 5786), 2),   # SARC0005 (1.2.7: + its trunk row)
                                                      ('save08.dat', 'tempesta_police', (2, 1, 182), 27),    # SARC0000, 11-25
                                                      ('save08.dat', 'tempesta', (2, 1, 182), 27),
                                                      ('save05.dat', 'tempesta', (5, 4, 4511), 27))):       # memory.dat, 11-27

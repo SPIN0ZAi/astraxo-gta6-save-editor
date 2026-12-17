@@ -195,7 +195,8 @@ def every_id():
             n += 1
         except money.SaveError as e:
             bad.append((i, str(e)))
-    check(not bad and n == len(cat['offer']) + len(cat['alias']) == 476, 'D each of the %d offered ids (and 4 old ones) added alone reads back as itself' % len(cat['offer']), bad[:8])
+    check(not bad and n == len(cat['offer']) + len(cat['alias']) == 496,     # allcars: + 20
+          'D each of the %d offered ids (and 4 old ones) added alone reads back as itself' % len(cat['offer']), bad[:8])
 
 
 if __name__ == '__main__':

@@ -557,8 +557,8 @@ try:
 finally:
     app._import_slot, app._find_slot, app._check_size = real_import, real_find, real_size
 src = (HERE / 'app.py').read_text('utf-8')
-check("if path == '/api/trophies':" in src and "job_patch(slot, changes, oe, pk, cp, tr, tt, bb)" in src, 'app.py has the read endpoint and hands the ids to Prepare')
-check("job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb)" in src, 'the library editor\'s Prepare hands trophies on too (job_patch refuses them)')
+check("if path == '/api/trophies':" in src and "job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp)" in src, 'app.py has the read endpoint and hands the ids to Prepare')
+check("job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp)" in src, 'the library editor\'s Prepare hands trophies on too (job_patch refuses them)')
 locales = (HERE.parent / 'ui' / 'locales.js').read_text('utf-8')
 check(all(locales.count('trophy_%s:' % c) == 10 for c in ('layout', 'map_open', 'verify_failed', 'failed', 'unknown_trophy', 'not_settable')), 'every code has its text in ten languages')
 check(all(p.read_bytes() == DATA[p.stem] for p in SAVES), 'the test saves are as they were')

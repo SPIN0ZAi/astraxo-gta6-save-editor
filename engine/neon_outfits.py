@@ -44,6 +44,10 @@ FORMAT (evidence in notes/outfits.md: Neon Tide's source and the 149 distinct de
 import bisect, hashlib, json, os, re, struct, sys
 
 import money as M      # engine/money.py; only its functions are called (nothing at import time, so money may import this)
+try:                   # 2026-12-16: other characters' clothes by code (lookup state 'npc', npc_not_kept); a build without it: as before
+    import npcindex
+except ImportError:
+    npcindex = None
 
 # ---- the save's keys and hashes (each joaat name is re-hashed in engine/test_neon_outfits.py) ----
 CODE = '$0x7a47cb05'
@@ -672,7 +676,15 @@ def lookup(b, nth, q):
     """What a typed code is for character nth: {'q', 'item', 'state', ...} or None when q is not a code. state:
     'catalog' (a piece of the list: i, so the page picks it as usual), 'owned' (the character has it), 'other' (it is in
     the other character's list), 'known' (six.mics.dev knows it: name, code, who it is made for, a suggested slot, pic),
-    'unknown' (nobody here knows it: the page asks for the slot). Every result carries the slots offered."""
+    'unknown' (nobody here knows it: the page asks for the slot). Every result carries the slots offered.
+    2026-12-16 (Trial page): 'npc', a piece only other characters wear (npcindex: Save Garage 1.63.1's and Kerosene's lists):
+    its kind in plain words, model, group, the body it is made for ('made': 'Lucia' / 'Jason' / None for another body), its
+    wearers ('by', at most 6, and 'more'), what a console showed ('console'), 'tryon' (a try-on costume piece: players'
+    reports differ), 'outfitSeen' (real saves hold it in that character's saved outfits: 'Lucia' / 'Jason' / None), 'shop'
+    False, and 'refused' npc_not_kept: such a
+    piece is never added as a wardrobe row (the game deletes those at its next save: 138 of 138 on the owner's PS5). It
+    comes before 'known': six.mics.dev knows most of them too, but not who wears them. 'known' and 'unknown' keep "Add code"
+    (a game update can bring new pieces); the page warns that the game deleted every such code seen so far."""
     it = _code(q)
     if it is None:
         return None
@@ -692,6 +704,14 @@ def lookup(b, nth, q):
     if it in catalog().get('dropped', ()):       # 0.7.6: the 934 garments a PS5 deletes at the next load (Save Garage's
         return dict(out, state='dropped')        # garmentdrops.py list, by NotHGM): never added by code either
     k = known_ids().get(it)
+    npc = npcindex.info(it) if npcindex is not None else None
+    if npc:
+        stem = '%s_%s_%03d' % (k[0], k[1], k[4]) if k else None
+        made = {'lucia': WHO[0], 'jason': WHO[1]}.get(npc['body'])
+        return dict(out, state='npc', name=npc['kind'], model=npc['model'], group=npc['group'], made=made,
+                    other=npc['body'] == 'other', by=npc['by'], more=npc['more'], console=npc['console'], tryon=npc['tryon'],
+                    outfitSeen={'lucia': WHO[0], 'jason': WHO[1]}.get(npc['outfit_seen']), shop=False,
+                    refused='npc_not_kept', pic=stem if stem and pics().get(stem) else None)
     if k:
         code, rig, name, slot, st = k
         stem = '%s_%s_%03d' % (code, rig, st)
@@ -703,7 +723,9 @@ def lookup(b, nth, q):
 def custom_pieces(nth, custom):
     """The 'custom' part of a garment change, checked: {item: slot} in the given order. Each [item, slot] is two 8-hex
     texts; the slot one of custom_slots(); the item not 0, not in either character's list (a piece of the list is a
-    normal pick), not twice. Owned ones are left to _add_garments (stale_item there). Else not_in_catalog."""
+    normal pick), not twice. Owned ones are left to _add_garments (stale_item there). Else not_in_catalog.
+    2026-12-16: a piece only other characters wear (npcindex) is refused with npc_not_kept, nothing written: the game deletes
+    such a wardrobe row at its next save (lookup's state 'npc')."""
     if custom is None:
         return {}
     if not isinstance(custom, list) or len(custom) > CUSTOM_MAX:
@@ -717,6 +739,8 @@ def custom_pieces(nth, custom):
         it, sl = int(x[0], 16), int(x[1], 16)
         if not it or sl not in slots or it in listed or it in out or it in catalog().get('dropped', ()):
             raise M.SaveError('not_in_catalog')
+        if npcindex is not None and npcindex.is_npc(it):
+            raise M.SaveError('npc_not_kept')
         out[it] = sl
     return out
 
@@ -1677,9 +1701,13 @@ def _allow_refusal(nth, o, have, probe, slot, kits, why, items_now=None, adding=
         not owned, a piece made for the other body, one only an owner can wear not owned (lookcodes.stays_out, owner_only);
       - and nothing after Save Garage's check blocks it (_blocked_after_sg: its item cap, story pieces and hideout
         watches, not_given).
+    2026-12-16: never an outfit made only of pieces only other characters wear (npcindex.outfit_npc; the try-on costume
+    pieces do not count): app._oe_guard refuses those (npc_only_outfit: such outfits came out empty on a PS5).
     Nothing is given for the costume pieces (look_clothes gives none of them): they are written as they are."""
     if not why or any(c not in ALLOW_LIFTS for c, _ in why):
         return 'reasons'
+    if npcindex is not None and kits and all(npcindex.outfit_npc(g & MASK) for g, _ in kits):
+        return 'npc_only_outfit'
     if have is None:
         return 'no_wardrobe'
     if slot not in LISTED:

@@ -84,10 +84,10 @@ def main():
     # 0.9.3: 12 plain cars of the list ARE a one-off (same model, preset and parts): they have its name, the old one still finds
     # them, and an owned car without the one-off's preset keeps the plain name. No name stands twice
     named = {k: (m['name'], m['plain_name']) for k, m in cat['offer'].items() if m.get('plain_name') and m.get('name_src') == 'savegarage'}
-    check(len(named) == 12 and named.get('dominator') == ('Firebug Dominator', 'Vapid Dominator') and named.get('toros') == ('Charred Toros', 'Pegassi Toros')
+    check(len(named) == 12 and named.get('dominator') == ('Firebug Dominator', 'Dominator') and named.get('toros') == ('Charred Toros', 'Toros')
           and all(p in cat['offer'][k]['also'] for k, (n, p) in named.items()), 'B 12 plain cars that are a one-off have its name (Firebug Dominator)', named)
     dom = cat['offer']['dominator']
-    check(nv._row_name(dom, dom['build']['preset']) == 'Firebug Dominator' and nv._row_name(dom, 5) == 'Vapid Dominator' == nv._row_name(dom, 0),
+    check(nv._row_name(dom, dom['build']['preset']) == 'Firebug Dominator' and nv._row_name(dom, 5) == 'Dominator' == nv._row_name(dom, 0),
           "B an owned Dominator is the Firebug only with the Firebug's preset")
     low = [m['name'].lower() for m in cat['offer'].values()]
     check(not [n for n in {v[0].lower() for v in named.values()} if low.count(n) != 1], 'B no other car of the list has one of these names')

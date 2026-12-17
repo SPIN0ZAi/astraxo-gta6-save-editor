@@ -65,6 +65,11 @@ What it looks for, and the evidence (research on the 283 distinct saves on the o
     game then writes all nine sections of its record, and may add words of its own), only known parts of another vehicle
     count (nv.air_other), and it is left out of Fix all. The 57 aircraft in the 391 saves on the owner's PC have none. The fix writes the part list this
     editor adds that aircraft with; every other section of its record stays.
+ 9. 1.2.7: two records that share one record number (kind 'number', a problem; fix: a number of its own for each car
+    that may change; Trial, never in Fix all; engine/vehicle_doctor.py 'number').
+ 8. A car this editor added before 1.2.7 with no trunk row (kind 'trunk', a problem; fix: give it its model's trunk) and
+ 9. an aircraft or military vehicle holding aircraft_tracker / military_tracker (kind 'miltrack', a tip; fix: take the word
+    out): both Trial and never in Fix all, see engine/vehicle_doctor.py for the evidence.
 
 "Stuck on a mission?" (STUCK) puts the same findings under the mission or situation they can block.
 Our own code; only the facts above were taken from Save Garage (credited in NOTICE.md)."""
@@ -78,6 +83,8 @@ import neon_outfits as no
 import neon_tracker as nt
 import neon_variants as nvar
 import neon_vehicles as nv
+import world_127 as W
+import vehicle_doctor as vdoc                 # 1.2.7: the trunk and military-tracker repairs (Trial)
 
 M32 = 0xffffffff
 SEC_DONE = 0x5299e475
@@ -89,6 +96,7 @@ GAME_GAVE = (14, 15)                          # the unlock states the game write
 # saves here: Slam Dunk 225 saves, Thrillbillies 182, Credit Check 155, Hidden Charges 126, Too Much Baggage 84,
 # Delivery Method 84, Starting From Zero 76, Bird in the Hand 76). Climbing the Cellerichain records under another id.
 MISSIONS = (
+    ('gearup', W.GEARUP_RECORD, 'Gear Up'),     # 1.2.7: Jason's longarms (world_127 1.)
     ('slamdunk', 0x91e56ead, 'Slam Dunk'),
     ('thrillbillies', 0x03cdad54, 'Thrillbillies'),
     ('creditcheck', 0x75c603d9, 'Credit Check'),
@@ -132,7 +140,13 @@ STORY_SETS = (
      0: _ids('00eb36e5 063f7dd9 1b95f267 3b3c8e1c 3bd7493f 5df2cdca 85c10cd2 8a18fa6c 8ea27e46 94d10f9b c1ad6678 d4526d76 '
              'dae69af9'),
      1: _ids('0e4ce3c3 18350895 239be3cc 46cefaec 5b9b6240 78e5ea26 80646787 edd918f6 f3922468 f81cf70e fec167a3')},
-    {'key': 'bird', 'gate': 'birdinthehand', 'blocks': ('birdinthehand',),
+    # 'marks' (1.2.7, Save Garage 1.60.0 storyblock.py A GARMENT MARKED GIVEN, GitHub #381): before Bird in the Hand is
+    # recorded, its 5 garments are unowned at unlock state 0 in every game-written save (Save Garage: 263 of 263; this PC:
+    # 266 of 266), and owned at 14/15 after it (114 here). A piece nobody owns but still marked given (state & 15) is a
+    # finding of its own ('storymark'), fixed by lowering it to state & ~15; the story fix lowers what it takes out too.
+    # An owned piece at 14/15 still counts as the game's (an Autosave made inside the mission holds them so, 433 saves
+    # checked), so this editor's own pick no longer raises them to 15 before the mission (neon_goldcamo._not_given_yet)
+    {'key': 'bird', 'gate': 'birdinthehand', 'blocks': ('birdinthehand',), 'marks': True,
      0: _ids('5071bd4a 572496a3 86094201'),
      1: _ids('9e2ff786 a66d06e4')},
     {'key': 'cellerica', 'gate': 'thrillbillies', 'blocks': ('cellerichain',),
@@ -153,6 +167,7 @@ SET = {s['key']: s for s in STORY_SETS}
 
 # "Stuck on a mission?": the missions and situations the user can pick, in this order, and the kinds/sets they show.
 STUCK = (
+    {'key': 'gearup', 'kind': 'mission'},       # 1.2.7: Gear Up's shop step (world_127 1.)
     {'key': 'thrillbillies', 'kind': 'mission'},
     {'key': 'creditcheck', 'kind': 'mission'},
     {'key': 'hiddencharges', 'kind': 'mission'},
@@ -164,6 +179,9 @@ STUCK = (
     {'key': 'hideout', 'kind': 'situation'},    # a hideout watch did not count: watches
     {'key': 'wardrobe', 'kind': 'situation'},   # bought clothes are not in the wardrobe: hidden clothes
     {'key': 'load', 'kind': 'situation'},       # the save will not load on the PS5: size
+    {'key': 'kenton', 'kind': 'situation'},     # 1.2.7: Kenton's treasures do not spawn, his missions do not come
+    {'key': 'full', 'kind': 'situation'},       # 1.2.7: the inventory is full, adds are refused: unused bank rows, broken rows
+    {'key': 'looks', 'kind': 'situation'},      # 1.2.7: a piercing stuck on Lucia
 )
 WHO = ('Lucia', 'Jason')
 
@@ -172,7 +190,7 @@ class DoctorError(M.SaveError):
     pass
 
 
-ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|aircraft:[0-9a-f]{8}|size|variants|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
+ID_FORM = re.compile(r'(gearup|kenton|piercings|storymark:[a-z0-9]+|bankrows:[01]|story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|aircraft:[0-9a-f]{8}|trunk:[0-9a-f]{8}|number:[0-9a-f]{4}|miltrack:[0-9a-f]{8}|size|variants|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
 
 
 def need(n):
@@ -300,34 +318,85 @@ def _hidden(wards):
     return out
 
 
-def _show(ents, secs, items):
-    """{section index: new section text} with every garment in `items` raised from state 0 to 15 in its unlock list.
-    Checked: each changed section parses to the old one with exactly those states changed."""
+def _held_anywhere(invs):
+    """Every item a row of any inventory (any list) holds."""
+    out = set()
+    for inv in invs:
+        for lk in M.LISTS:
+            out |= {x & M32 for x in M._data((inv.get(lk) or {}).get(M.K_ITEM))}
+    return out
+
+
+def _storymark(done, invs, states):
+    """1.2.7 (STORY_SETS 'marks'): per set with 'marks' whose gate is not recorded, its garments nobody holds a row of
+    whose unlock state still says handed out (any of bits 0-3): Save Garage 1.60.0 storyblock.py A GARMENT MARKED GIVEN.
+    The fix lowers them to state & ~15, the state of every game-written save before the mission."""
+    out = []
+    if done is None or not states:
+        return out
+    held = None
+    for s in STORY_SETS:
+        if not s.get('marks') or MISSION[s['gate']][0] in done:
+            continue
+        held = _held_anywhere(invs) if held is None else held
+        ids = sorted(it for it in s[0] | s[1] if it in states and states[it][2] & 15 and it not in held)
+        if ids:
+            out.append({'id': 'storymark:%s' % s['key'], 'kind': 'storymark', 'level': 'problem', 'who': None,
+                        'set': s['key'], 'mission': s['blocks'][-1], 'gate': s['gate'], 'blocks': list(s['blocks']),
+                        'n': len(ids), 'fix': True, 'auto': False, 'trial': True,
+                        'items': ['%08x' % it for it in ids], 'states': [states[it][2] for it in ids]})
+    return out
+
+
+def _gearup(done, invs):
+    """1.2.7 (world_127 1.): Jason's stored Gear Up longarms while the save has no Gear Up record -> (findings, plans).
+    Carried ones are never taken out (one save here carries two in the mission itself)."""
+    if done is None or W.GEARUP_RECORD in done or len(invs) < 2:
+        return [], {}
+    try:
+        stored, carried = W.gearup_guns(invs[1])
+    except M.SaveError:
+        return [], {}
+    if not stored:
+        return [], {}
+    p = {'id': 'gearup', 'kind': 'gearup', 'level': 'problem', 'who': 1, 'mission': 'gearup', 'blocks': ['gearup'],
+         'n': len(stored), 'carried': len(carried), 'fix': True, 'auto': False, 'trial': True,
+         'items': sorted({'%08x' % it for _, it in stored})}
+    return [p], {'gearup': {'items': sorted({it for _, it in stored})}}
+
+
+def _relist(ents, secs, changes):
+    """{section index: new section text} with the unlock state of each item in `changes` ({item: (old state, new state)})
+    rewritten in its unlock list. Checked: each changed section parses to the old one with exactly those states changed."""
     found = nvar._lists(ents, secs)
     per = {}
-    for it in sorted(items):
+    for it in sorted(changes):
         hit = found.get(it)
-        if hit is None or hit[2] != 0:
+        if hit is None or hit[2] != changes[it][0]:
             raise DoctorError('stale_item')
-        per.setdefault(hit[0], []).append(hit[1])
+        per.setdefault(hit[0], []).append((hit[1], changes[it][0], changes[it][1]))
     out = {}
-    for n, poss in per.items():
+    for n, edits in per.items():
         t = secs[n]
         a, z = nvar._span(t, nvar.P_STATES)
         toks = t[a:z].split(b',')
-        for pos in poss:
-            if toks[pos] != b'0':
-                raise DoctorError('verify_failed')
-            toks[pos] = b'%d' % nvar.OWNED
-        new = t[:a] + b','.join(toks) + t[z:]
         want = json.loads(t)
         data = want[nvar.CODE]['$0x%08x' % ents[n][0]][nvar.K_STATES]['$data']
-        for pos in poss:
-            data[pos] = nvar.OWNED
-        if json.loads(new) != want:
+        for pos, old, new in edits:
+            if toks[pos] != b'%d' % old or data[pos] != old:
+                raise DoctorError('verify_failed')
+            toks[pos] = b'%d' % new
+            data[pos] = new
+        new_t = t[:a] + b','.join(toks) + t[z:]
+        if json.loads(new_t) != want:
             raise DoctorError('verify_failed')
-        out[n] = new
+        out[n] = new_t
     return out
+
+
+def _show(ents, secs, items):
+    """{section index: new section text} with every garment in `items` raised from state 0 to 15 in its unlock list."""
+    return _relist(ents, secs, {it: (0, nvar.OWNED) for it in items})
 
 
 def _tracker_slot(model):
@@ -579,6 +648,9 @@ def _read(b, room=None):
             if w is not None:
                 wards[nth] = w
     problems = _story(done, wards) + _watches(wards) + _hidden(wards)
+    problems += _storymark(done, invs, states)          # 1.2.7
+    gear, gplans = _gearup(done, invs)                 # 1.2.7
+    problems += gear
     broken, bplans = _broken(invs)
     problems += broken
     try:
@@ -598,9 +670,15 @@ def _read(b, room=None):
         air, aplans = _aircraft(st)
         problems += air
         plans.update(aplans)
+        for found, more in (vdoc.trunks(st), vdoc.mil_trackers(st), vdoc.numbers(st)):   # 1.2.7 (Trial, never in Fix all)
+            problems += found
+            plans.update(more)
     except M.SaveError:
         pass
     plans.update(bplans)
+    plans.update(gplans)
+    extras = []
+    _world(b, problems, plans, extras)                 # 1.2.7: Kenton, bank rows, piercings, inventory repair
     # 0.7.4 (the owner: "even save doctor is not checking it"): owned weapon variants the game keeps locked (unlock state
     # below 15, or in no unlock list at all); the fix is neon_variants.apply(clothes=False)
     nvh, vids = nvar.variants_hidden(b)
@@ -615,6 +693,11 @@ def _read(b, room=None):
         if p['kind'] in ('story', 'watch'):
             plans[p['id']] = {'nth': p['who'], 'items': [int(x, 16) for x in p['items']
                                                          if wards[p['who']][int(x, 16)]['keep'] is None]}
+            if p['kind'] == 'story' and SET[p['set']].get('marks'):     # 1.2.7: what it takes out goes back to unmarked
+                plans[p['id']]['lower'] = {it: wards[p['who']][it]['ustate'] for it in plans[p['id']]['items']
+                                           if (wards[p['who']][it]['ustate'] or 0) & 15}
+        elif p['kind'] == 'storymark':
+            plans[p['id']] = {'lower': {int(x, 16): st for x, st in zip(p['items'], p['states'])}}
         elif p['kind'] == 'hidden':
             plans[p['id']] = {'nth': p['who'], 'items': [int(x, 16) for x in p['items']]}
     missions = {k: (None if h is None or done is None else h in done) for k, h, _ in MISSIONS}
@@ -622,7 +705,7 @@ def _read(b, room=None):
     for s in STUCK:
         k = s['key']
         if k == 'other':
-            ids = [p['id'] for p in problems if p['kind'] == 'story']
+            ids = [p['id'] for p in problems if p['kind'] in ('story', 'storymark', 'gearup')]
         elif k == 'modshop':
             ids = [p['id'] for p in problems if p['kind'] == 'tracker']
         elif k == 'hideout':
@@ -631,12 +714,18 @@ def _read(b, room=None):
             ids = [p['id'] for p in problems if p['kind'] == 'hidden']
         elif k == 'load':
             ids = [p['id'] for p in problems if p['kind'] in ('size', 'broken')]
+        elif k == 'kenton':
+            ids = [p['id'] for p in problems if p['kind'] == 'kenton']
+        elif k == 'full':
+            ids = [p['id'] for p in problems if p['kind'] in ('bankrows', 'broken')]
+        elif k == 'looks':
+            ids = [p['id'] for p in extras if p['kind'] == 'piercings']
         else:
-            ids = [p['id'] for p in problems if p['kind'] == 'story' and k in p['blocks']]
+            ids = [p['id'] for p in problems if p['kind'] in ('story', 'storymark', 'gearup') and k in p['blocks']]
         stuck.append({'key': k, 'kind': s['kind'], 'name': MISSION[k][1] if k in MISSION else None,
                       'done': missions.get(k), 'ids': ids})
     order = {'problem': 0, 'tip': 1}
-    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'aircraft', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))
+    problems.sort(key=lambda p: (order[p['level']], KINDS.index(p['kind'])))
     count, tips = sum(1 for p in problems if p['level'] == 'problem'), sum(1 for p in problems if p['level'] == 'tip')
     checks = [{'key': k, 'n': sum(1 for p in problems if p['kind'] in kinds),
                'bad': sum(1 for p in problems if p['kind'] in kinds and p['level'] == 'problem')} for k, kinds in CHECKS
@@ -645,8 +734,65 @@ def _read(b, room=None):
            'score': _score(problems),
            'count': sum(1 for p in problems if p['level'] == 'problem'), 'tips': sum(1 for p in problems if p['level'] == 'tip'),
            'fixable': sum(1 for p in problems if p['auto']), 'missions': missions, 'missionsKnown': done is not None,
-           'trackerRemoval': tstate, 'stuck': stuck}
+           'trackerRemoval': tstate, 'stuck': stuck, 'extras': extras}
+    try:
+        res['slots'] = W.slots(b)                      # 1.2.7: the inventory meter (rows per character and kind)
+    except (M.SaveError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        res['slots'] = []
     return res, plans
+
+
+# the order cards show the kinds in (problems first, then tips)
+KINDS = ('broken', 'size', 'aircraft', 'wheels', 'trunk', 'number', 'gearup', 'story', 'storymark', 'kenton', 'hidden', 'variants', 'tracker',
+         'miltrack', 'bankrows', 'piercings', 'watch')
+
+
+def _world(b, problems, plans, extras):
+    """1.2.7 (engine/world_127.py; Save Garage 1.57.1-1.60.0 by NotHGM): the findings of the vendored and ported repairs.
+    'kenton': treasures a bulk edit marked before Kenton's missions (world_127 3.). 'bankrows': money rows BuckMe never
+    spends (world_127 4.; a tip: BuckMe then shows only what shops can spend; a problem when the inventory is past the
+    most Items a save is known to load). 'piercings': stray piercings in Lucia's looks and outfits that the game's
+    wardrobe can not take off (Save Garage lookrepair.py, PS5-tested there on 6 Dec 2026): an optional repair in `extras`,
+    not a finding (no score, not in Fix all): 73 of the 385 saves here hold such kits, most with nothing to see until a
+    hair change, and writing another character's look takes them out too (charlooks). A 'broken' finding of
+    Lucia's or Jason's inventory becomes fixable when Save Garage's invrepair.py says that inventory breaks only the rules
+    it repairs (rows written twice, Items listed twice, rows under a container that is gone)."""
+    kt = W.kenton(b)
+    if kt:
+        problems.append({'id': 'kenton', 'kind': 'kenton', 'level': 'problem', 'who': None, 'mission': 'kenton',
+                         'blocks': [], 'n': kt['treasures'] + kt['ocio'], 'treasures': kt['treasures'], 'ocio': kt['ocio'],
+                         'counter': kt['counter'], 'waitingFor': kt['waitingFor'], 'fix': True, 'auto': False, 'trial': True})
+        plans['kenton'] = {}
+    for nth, x in sorted(W.bankrows(b).items()):
+        pid = 'bankrows:%d' % nth
+        problems.append({'id': pid, 'kind': 'bankrows', 'level': 'problem' if x['items'] > W.ITEMS_KNOWN else 'tip',
+                         'who': nth, 'n': len(x['rows']), 'shown': x['shown'], 'after': x['after'],
+                         'fix': True, 'auto': False, 'trial': True})
+        plans[pid] = {'nth': nth}
+    try:
+        from sgx import lookrepair
+        r = lookrepair.read(b)
+    except Exception:                              # a look layout the repair does not read: nothing is said
+        r = {'problem': 'layout'}
+    if not r.get('problem') and r.get('lucia'):
+        acts = [x['action'] for x in r['lucia']]
+        extras.append({'id': 'piercings', 'kind': 'piercings', 'level': 'tip', 'who': 0, 'n': acts.count('removed'),
+                         'base': acts.count('base'), 'records': len({x['record'] for x in r['lucia']}),
+                         'fix': True, 'auto': False, 'trial': True})
+        plans['piercings'] = {}
+    bad = [p for p in problems if p['kind'] == 'broken' and p['inv'] in (0, 1) and p['what'] in ('dupe', 'registry', 'link')]
+    if bad:
+        try:
+            from sgx import invrepair
+            ok = {c['key'] for c in invrepair.read(b)['characters'] if c['state'] == 'repairable'}
+        except Exception:
+            ok = set()
+        for p in bad:
+            who = ('lucia', 'jason')[p['inv']]
+            if who in ok:
+                p['fix'] = p['auto'] = True
+                p['via'] = 'invrepair'
+                plans[p['id']] = {'invrepair': who, 'nth': p['inv'], 'what': p['what']}
 
 
 def _score(problems):
@@ -660,8 +806,9 @@ def _score(problems):
 
 
 # What the report lists as checked, each with the finding kinds it covers (the page names them).
-CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker', 'aircraft')),
-          ('wheels', ('wheels',)), ('watch', ('watch',)), ('size', ('size',)))
+CHECKS = (('structure', ('broken',)), ('story', ('story', 'storymark', 'gearup')), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker', 'aircraft', 'trunk', 'number', 'miltrack')),
+          ('wheels', ('wheels',)), ('watch', ('watch',)), ('kenton', ('kenton',)), ('bank', ('bankrows',)),
+          ('size', ('size',)))
 
 
 def scan(b, room=None):
@@ -694,12 +841,14 @@ def _toks(txt, a, q, n):
     return vals
 
 
-def _drop_rows(txt, nth, drop):
+def _drop_rows(txt, nth, drop, tree=False):
     """Inventory section text `txt` with the rows `drop` {list key: set of row positions} of inventory nth taken out, as
     the game would have written it without them: every column of the list loses those values, the Items entries of the
     removed rows go and later entries of that list move down, and a ParentGuids entry no row hangs under any more goes too
     (every parent index after it, in every list, moves down; Save Garage and engine/neon_vehicles._drop_vehicles do the
-    same). A removed row must not be a parent itself. Checked against the parsed old section before it is returned."""
+    same). A removed row must not be a parent itself; with tree (1.2.7, a gun with its kits and parts) it may be, when
+    every row under it goes too: its own ParentGuids entry goes then. Checked against the parsed old section before it
+    is returned."""
     inv = M._invs(txt)[nth]
     parents = M._data(inv.get(M.K_PARENTS))
     lists = {lk: inv[lk] for lk in M.LISTS if isinstance(inv.get(lk), dict)}
@@ -708,20 +857,26 @@ def _drop_rows(txt, nth, drop):
     if not drop:
         return txt
     pset = set(parents)
-    gone_from = set()
+    gone_from, gone_guids = set(), set()
     for lk, rows in drop.items():
         if lk not in lists or any(not 0 <= r < nrows[lk] for r in rows) or len(rows) >= nrows[lk]:
             raise DoctorError('layout')
         g, p = M._data(lists[lk].get(M.K_GUID)), M._data(lists[lk].get(M.K_PARENT))
         for r in rows:
-            if g[r] in pset:
+            if g[r] in pset and not tree:
                 raise DoctorError('stale_item')
             gone_from.add(p[r])
+            gone_guids.add(g[r])
     left = set()
     for lk, lst in lists.items():
         p = M._data(lst.get(M.K_PARENT))
         left |= {v for r, v in enumerate(p) if r not in drop.get(lk, ())}
     gone_par = sorted(x for x in gone_from if x not in left)
+    if tree:
+        own = {i for i, g in enumerate(parents) if g in gone_guids}
+        if own & left:
+            raise DoctorError('stale_item')          # a row that stays hangs under a removed one
+        gone_par = sorted(set(gone_par) | own)
     fix = lambda v: v - sum(1 for g in gone_par if g < v)
     old = txt
     for lk, lst in lists.items():
@@ -790,6 +945,29 @@ def _take_clothes(txt, nth, items):
     return new
 
 
+def _take_guns(txt, items):
+    """1.2.7: take Jason's stored guns `items` out, each with every row under it (its kits and their parts), as Save
+    Garage's items.remove_guns (1.58.0): only rows of the main list may hang under a gun. Checked."""
+    inv = M._invs(txt)[1]
+    stored, _ = W.gearup_guns(inv)
+    rows = {r for r, it in stored if it in items}
+    if not rows:
+        raise DoctorError('stale_item')
+    drop = W.subtree(inv, {M.K_WEAP_LIST: rows})
+    if set(drop) - {M.K_WEAP_LIST, M.K_MAIN} or drop.get(M.K_WEAP_LIST) != rows:
+        raise DoctorError('layout')
+    new = _drop_rows(txt, 1, drop, tree=True)
+    left, carried = W.gearup_guns(M._invs(new)[1])
+    if any(it in items for _, it in left):
+        raise DoctorError('verify_failed')
+    n_old = sum(len(M._data((inv.get(lk) or {}).get(M.K_GUID))) for lk in M.LISTS)
+    inv2 = M._invs(new)[1]
+    n_new = sum(len(M._data((inv2.get(lk) or {}).get(M.K_GUID))) for lk in M.LISTS)
+    if n_old - n_new != sum(len(v) for v in drop.values()):
+        raise DoctorError('verify_failed')
+    return new
+
+
 def _untrack(inv_txt, veh_txt, plans):
     """Take the tracker out of each planned car: the tracker words out of its record's parts (record length and CRC
     follow, every other byte as it was) and its tracker row out from under it. Checked."""
@@ -847,7 +1025,7 @@ def fix(b, ids, room=None):
         raise DoctorError(str(e) or 'layout')
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, struct.error):
         raise DoctorError('layout')
-    by_id = {p['id']: p for p in res['problems']}
+    by_id = {p['id']: p for p in res['problems'] + res.get('extras', [])}
     todo = []
     for x in dict.fromkeys(ids):
         p = by_id.get(x)
@@ -858,6 +1036,31 @@ def fix(b, ids, room=None):
         todo.append(p)
     if not todo:
         return b, []
+    # 1.2.7: an inventory Save Garage's invrepair can repair is repaired first, on its own; the rest is fixed on the result
+    inv_fix = [p for p in todo if p['kind'] == 'broken' and plans[p['id']].get('invrepair')]
+    if inv_fix:
+        from sgx import featurelib as fl, invrepair
+        try:
+            b2, _ilog = invrepair.apply(b, {'characters': sorted({plans[p['id']]['invrepair'] for p in inv_fix})})
+        except fl.FeatureError:
+            raise DoctorError('verify_failed')
+        # its inventory section, written back the way this editor writes a save (head, gaps and padding as they were)
+        ents0, secs0, gaps0, head0, tail0 = M._load(b)
+        e2, s2, *_ = M._load(b2)
+        i0 = M._sec(ents0, M.SEC_INV)
+        if len(s2) != len(secs0) or any(x != y for n, (x, y) in enumerate(zip(secs0, s2)) if n != i0):
+            raise DoctorError('verify_failed')
+        secs0[i0] = s2[i0]
+        b2 = M._rebuild(head0, [list(e) for e in ents0], secs0, gaps0, tail0)
+        left = {p['id'] for p in _read(b2, room)[0]['problems']}
+        if any(p['id'] in left for p in inv_fix) or left - set(by_id):
+            raise DoctorError('verify_failed')         # each repaired finding is gone and nothing new came
+        rest = [p['id'] for p in todo if p not in inv_fix]
+        out, log = fix(b2, rest, room) if rest else (b2, [])
+        return out, [{'what': 'doctor', 'kind': 'broken', 'id': p['id'], 'part': p['what'], 'inv': p['inv'], 'n': p['n'],
+                      'trial': True, 'line': 'inventory %d repaired (%s: %d; rows written twice, Items listed twice or rows '
+                      'under a container that is gone; Save Garage invrepair)' % (p['inv'], p['what'], p['n'])}
+                     for p in inv_fix] + log
     ents, secs, gaps, head, tail = M._load(b)
     i_inv, i_veh = M._sec(ents, M.SEC_INV), M._sec(ents, M.SEC_VEH)
     old = list(secs)
@@ -870,6 +1073,8 @@ def fix(b, ids, room=None):
     for nth in (0, 1):
         if clothes[nth]:
             txt = _take_clothes(txt, nth, clothes[nth])
+    if any(p['kind'] == 'gearup' for p in todo):     # 1.2.7: Jason's stored Gear Up longarms
+        txt = _take_guns(txt, set(plans['gearup']['items']))
     cars = [plans[p['id']] for p in todo if p['kind'] == 'tracker']
     veh = secs[i_veh]
     if cars:
@@ -877,11 +1082,26 @@ def fix(b, ids, room=None):
     wheels = [plans[p['id']] for p in todo if p['kind'] in ('wheels', 'aircraft')]
     if wheels:
         veh = _rewheel(txt, veh, wheels)
-    shown = set()
+    try:                                         # 1.2.7 (Trial): trunk rows and the aircraft / military trackers
+        trunk = [plans[p['id']] for p in todo if p['kind'] == 'trunk']
+        if trunk:
+            txt = vdoc.give_trunks(txt, veh, trunk)
+        mil = [plans[p['id']] for p in todo if p['kind'] == 'miltrack']
+        if mil:
+            veh = vdoc.untrack_mil(veh, txt, mil)
+        num = [plans[p['id']] for p in todo if p['kind'] == 'number']
+        if num:
+            veh = vdoc.renumber(veh, txt, num)
+    except M.SaveError as e:
+        raise DoctorError({'layout_changed': 'layout'}.get(str(e), str(e) or 'layout'))
+    states = {}
     for p in todo:
         if p['kind'] == 'hidden':
-            shown |= set(plans[p['id']]['items'])
-    lists = _show(ents, secs, shown) if shown else {}
+            states.update({it: (0, nvar.OWNED) for it in plans[p['id']]['items']})
+        lower = plans[p['id']].get('lower') if p['kind'] in ('story', 'storymark') else None
+        for it, st in (lower or {}).items():         # 1.2.7: Bird in the Hand's garments back to "not given yet"
+            states[it] = (st, st & ~15)
+    lists = _relist(ents, secs, states) if states else {}
     if i_inv in lists or i_veh in lists:
         raise DoctorError('layout')
     secs[i_inv], secs[i_veh] = txt, veh
@@ -900,14 +1120,29 @@ def fix(b, ids, room=None):
             out, _vlog = nvar.apply(out, clothes=False)
         except M.SaveError:
             raise DoctorError('verify_failed')
+    # 1.2.7: the world repairs, each on the finished save and each checking its own work (world_127, Save Garage's
+    # lookrepair): only their own sections change
+    wlog = {}
+    try:
+        if any(p['kind'] == 'kenton' for p in todo):
+            out, wlog['kenton'] = W.kenton_back(out)
+        banks = [plans[p['id']]['nth'] for p in todo if p['kind'] == 'bankrows']
+        if banks:
+            out, wlog['bankrows'] = W.bankrows_apply(out, banks)
+        if any(p['kind'] == 'piercings' for p in todo):
+            from sgx import lookrepair
+            out, wlog['piercings'] = lookrepair.apply(out)
+    except M.SaveError as e:                         # featurelib.FeatureError is a SaveError too
+        raise DoctorError(str(e) if str(e) in ('stale_item', 'layout') else 'verify_failed')
     again = _read(out, room)[0]
-    left = {p['id']: p for p in again['problems']}
+    left = {p['id']: p for p in again['problems'] + again.get('extras', [])}
     for p in todo:
         q = left.get(p['id'])
         if q is None:
             continue
         # still listed: only a clothing finding may stay, holding exactly the pieces that were kept (worn, in an outfit)
-        if p['kind'] in ('tracker', 'wheels', 'aircraft', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:
+        if p['kind'] in ('tracker', 'wheels', 'aircraft', 'trunk', 'number', 'miltrack', 'broken', 'hidden', 'variants', 'gearup', 'storymark', 'kenton',
+                         'bankrows', 'piercings') or q['take'] or q['n'] != p['kept']:
             raise DoctorError('verify_failed')
     before = {p['id'] for p in res['problems']}
     if any(p['id'] not in before for p in again['problems']):
@@ -918,6 +1153,12 @@ def fix(b, ids, room=None):
                         'rows': p['rows'], 'trial': True})
         elif p['kind'] in ('wheels', 'aircraft'):
             log.append({'what': 'doctor', 'kind': p['kind'], 'id': p['id'], 'car': p['car'], 'trial': True})
+        elif p['kind'] == 'trunk':
+            log.append({'what': 'doctor', 'kind': 'trunk', 'id': p['id'], 'car': p['car'], 'size': p['size'], 'trial': True})
+        elif p['kind'] == 'miltrack':
+            log.append({'what': 'doctor', 'kind': 'miltrack', 'id': p['id'], 'car': p['car'], 'words': p['words'], 'trial': True})
+        elif p['kind'] == 'number':
+            log.append({'what': 'doctor', 'kind': 'number', 'id': p['id'], 'car': p['car'], 'changed': p['change'], 'trial': True})
         elif p['kind'] == 'broken':
             log.append({'what': 'doctor', 'kind': 'broken', 'id': p['id'], 'part': p['what'], 'inv': p['inv'], 'n': p['n'],
                         'trial': True})
@@ -926,6 +1167,28 @@ def fix(b, ids, room=None):
         elif p['kind'] == 'hidden':
             log.append({'what': 'doctor', 'kind': 'hidden', 'id': p['id'], 'who': WHO[p['who']], 'shown': p['n'],
                         'trial': True})
+        elif p['kind'] == 'gearup':
+            log.append({'what': 'doctor', 'kind': 'gearup', 'id': p['id'], 'who': 'Jason', 'removed': p['n'], 'trial': True,
+                        'line': "Jason - %d stored longarm(s) taken out, so Gear Up's shop has one to sell" % p['n']})
+        elif p['kind'] == 'storymark':
+            log.append({'what': 'doctor', 'kind': 'storymark', 'id': p['id'], 'set': p['set'], 'lowered': p['n'], 'trial': True,
+                        'line': '%d Bird in the Hand garment(s) marked "not given yet" again' % p['n']})
+        elif p['kind'] == 'kenton':
+            x = wlog.get('kenton') or {}
+            log.append({'what': 'doctor', 'kind': 'kenton', 'id': p['id'], 'trial': True, 'treasures': x.get('treasures'),
+                        'ocio': x.get('ocio'), 'counter': x.get('counter'),
+                        'line': "Kenton's treasures put back at their wrecks (%s treasures, %s N.S. del Ocio pickups)"
+                                % (x.get('treasures'), x.get('ocio'))})
+        elif p['kind'] == 'bankrows':
+            x = next((y for y in wlog.get('bankrows') or () if y['inv'] == p['who']), {})
+            log.append({'what': 'doctor', 'kind': 'bankrows', 'id': p['id'], 'who': WHO[p['who']], 'trial': True,
+                        'rows': x.get('rows'), 'shown': [x.get('shownFrom'), x.get('shownTo')],
+                        'items': [x.get('itemsFrom'), x.get('itemsTo')],
+                        'line': '%s - %s unused bank rows taken out (Items %s -> %s; BuckMe shows %s, all of it can be spent)'
+                                % (WHO[p['who']], x.get('rows'), x.get('itemsFrom'), x.get('itemsTo'), x.get('shownTo'))})
+        elif p['kind'] == 'piercings':
+            log.append({'what': 'doctor', 'kind': 'piercings', 'id': p['id'], 'who': 'Lucia', 'trial': True,
+                        'line': "Lucia - %d stray piercing(s) taken out of her looks and outfits" % p['n']})
         else:
             log.append({'what': 'doctor', 'kind': p['kind'], 'id': p['id'], 'who': WHO[p['who']], 'set': p.get('set'),
                         'removed': p['take'], 'kept': p['kept'], 'trial': True})

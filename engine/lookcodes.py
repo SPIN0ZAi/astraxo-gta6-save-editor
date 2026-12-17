@@ -36,7 +36,12 @@ import re
 
 import money
 import neon_outfits
+import outfit_room
 import sharecodes
+try:                                                # 2026-12-16: the body of other characters' clothes (body_of)
+    import npcindex
+except ImportError:
+    npcindex = None
 from sgx import equip
 from sgx import featurelib as fl
 from sgx import garmentdata
@@ -146,15 +151,25 @@ def _one_body():
 
 
 ONE_BODY = _one_body()
+PLAYER_KITS = frozenset(int(g, 16) for o in OE.D.OUTFITS for g, _ in o['kits'])     # every kit of Lucia's and Jason's game outfits
 
 
 def body_of(g):
     """'lucia' or 'jason': whose body a garment is made for, else None. The game's own name of it says so (fr1 in
     garment_s01_hoodiezip_fr1_008_016: hers, mr1: his; of the catalogue's 3,870 clothes with such a name every one is that
-    character's, test_lookcodes.py). A costume piece without one: whose game outfits hold it (ONE_BODY), or whose try-on list."""
+    character's, test_lookcodes.py). A costume piece without one: whose game outfits hold it (ONE_BODY), or whose try-on list.
+    2026-12-16: then, for a piece that is neither in the catalogue nor in a game outfit of Lucia or Jason (SHARED and the other
+    costume pieces both wear stay None), the body of its garment model in the NPC pieces' index (npcindex: fr1 hers, mr1 his;
+    Dook's jeans c3eec7e4 never go to Lucia), else six.mics.dev's rig of the code (neon_outfits.known_ids)."""
     n = (items.ITEMS.get(g) or {}).get('n') or (garmentdata.FOUND.get('%08x' % g) or (None,))[0]
     m = re.search(r'_([fm])r\d+_', n or '')
-    return {'f': 'lucia', 'm': 'jason'}[m.group(1)] if m else ONE_BODY.get(g) or (items.TRY_ON.get('%08x' % g) or {}).get('who')
+    who = {'f': 'lucia', 'm': 'jason'}[m.group(1)] if m else ONE_BODY.get(g) or (items.TRY_ON.get('%08x' % g) or {}).get('who')
+    if who or g in items.ITEMS or g in PLAYER_KITS:
+        return who
+    if npcindex is not None and npcindex.body(g):
+        return npcindex.body(g)
+    k = neon_outfits.known_ids().get(g)
+    return {'fr1': 'lucia', 'mr1': 'jason'}.get(k[1]) if k else None
 
 
 def needs_owning(g, who):
@@ -314,7 +329,7 @@ def apply(b, who, outfit, text, pick=None):
     ev = _evidence(b, w)
     owned = {g & 0xffffffff for g in ev.owned} if ev.inv_ok else set()
     have = sgmoney.item_counts(b).get(nth, 0)
-    room = lambda n: not items.item_over(have, n)   # the limit of the Outfit editor's own add (items.apply: item_limit)
+    room = lambda n: not outfit_room.over(have, n)  # the limit of the Outfit editor's own add (2026-12-16: outfit_room's)
 
     def usual(g):                                   # the Outfit editor's own choice (app._oe_pieces, outfit_studio.state_of)
         h = '%08x' % g

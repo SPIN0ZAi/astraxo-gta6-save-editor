@@ -117,7 +117,9 @@ for h, b in saves():
         new, old = money._garage_spots(invs[0]), OLD._garage_spots(invs[0])
         props = money._garage_properties(invs[0])
         ocean_rows = {gid for gid, item in props.items() if item is not None and item & 0xffffffff == OCEAN}
-        check(new == [s for s in old if s[0] not in ocean_rows], '%s: the free spots are 1.2.4\'s less Ocean Beach\'s' % t, (len(new), len(old)))
+        named = money._named_spots(invs[0])       # 1.2.7: less the spots another car still names (Save Garage _taken)
+        check(new == [s for s in old if s[0] not in ocean_rows and (s[0], money.joaat('slotid_vehicle_%d' % s[1]) & 0xffffffff) not in named],
+              '%s: the free spots are 1.2.4\'s less Ocean Beach\'s (1.2.7: and less the spots another car names)' % t, (len(new), len(old)))
         if ocean_rows and len(new) < len(old):
             gave += 1
         # 1.2.5 review: the Garage planner never moves a car into Ocean Beach (out is fine), and marks it for the page

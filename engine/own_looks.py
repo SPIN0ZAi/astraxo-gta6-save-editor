@@ -96,10 +96,12 @@ def with_copies(folder, account, slot, raw, changes):
             inv = c.get('inv')
             if type(inv) is int and inv in (0, 1):
                 mine = characters.own(raw, inv) if c.get('look') != 'own' else None
-                if mine:
-                    new.append((inv, mine))
                 g = characters.game(raw, inv)
                 kept = find(folder, account, slot, inv, g)
+                if mine and kept and kept['here'] and characters.fell(raw, inv):
+                    mine = None                              # 2026-12-16: the game took a look off and filled in its own start face:
+                if mine:                                     # that is not the own look; the copy from before the look stays the one
+                    new.append((inv, mine))
                 if kept:
                     if kept['here'] and not mine:
                         more = characters.with_rest(kept['look'], raw, inv)

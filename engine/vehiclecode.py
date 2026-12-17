@@ -27,6 +27,10 @@
 #     that build too: bases() leaves it out for the SGV1 writer, as before. The share_wrong_part rule follows 1.57.0's
 #     _body_owners and _own_words: the upgrades' words (garage.UPGRADES; its induction slot offers the turbo) are no
 #     model's body part, and a model's own words count every build 1.57.0 has for it.
+#   - 2026-12-16 (1.2.7): Save Garage 1.58.0's police spec (f472c372, its vehicleshare.py LIVERIES AND THE POLICE SPEC):
+#     the car dict may hold 'spec': 'police' (OPT_KEYS, check_car), the SGV2 writer puts one 1 bit after the rows for it
+#     and the reader takes that bit instead of refusing it as "bits left over"; SGV1 has no place for it (encode refuses,
+#     encode_any writes SGV2 then). A code without the bit is written and read exactly as before.
 #   - imports: Save Garage's modules come from engine/sgx (all of 1.57.0 since 2026-12-11): featurelib, garage,
 #     garagedata, garagelooks, garagemods, garagestock, sharecode2, standoutdata (1.56.0's builds and NEW_RECIPES),
 #     vehiclenames and vehicleshare_data (the same as 1.56.0's).
@@ -35,6 +39,10 @@
 #   - decode turns any other error into share_bad_code (input from strangers: never a traceback); _decode is the
 #     original logic.
 #   - the docstrings and comments are shortened; the logic is kept line for line, so it can be compared with the original.
+#   - 1.2.7, from Save Garage 1.63.1 (bdf5ee11): clean() as 6ecd1937 has it (zero-width characters out, typographic
+#     dashes as '-', curly quotes around a code: a code pasted from a chat read 'not a code'); _decode2 reads the one
+#     trailing 1 bit SGV2 writes since 1.58.0 for a car on its model's police spec (f472c372: 'bits left over' here before)
+#     and the car dict may then hold 'spec': 'police' (OPT_KEYS, as 1.58.0's); no writer here makes it.
 # Save Garage - Copyright (C) 2026 NotHGM - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 """Vehicle share codes, SGV1 and SGV2 (Save Garage's formats, docs/vehicle-share.md there): one car as a text code to
 paste in a chat. Nothing here writes a save.
@@ -82,6 +90,10 @@ B64 = re.compile(r'[A-Za-z0-9_-]*')
 PLATE_ALPHABET = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 PLACEHOLDERS = ('BOB  RU\x00', 'BOB  RU ')            # the game's "no plate", NUL or space last, as records hold it
 CAR_KEYS = {'model', 'preset', 'name', 'plate', 'words', 'rows'}
+OPT_KEYS = {'spec'}                               # 1.2.7 (Save Garage 1.58.0): 'spec': 'police', only when the record is on it
+ALL_KEYS = CAR_KEYS | OPT_KEYS
+INVISIBLE = re.compile('[\u00ad\u200b-\u200d\u2060\ufeff]')     # Save Garage 6ecd1937: a chat's invisible characters
+DASHES = re.compile('[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]')   # and its typographic dashes
 MARKER = 0x41c9fac3                                    # the non-spawnable marker (garage.OMITTED_PARTS)
 # slots a car's own row is never at: the property, garage and parking spot slots (as garage._standout_build refuses)
 NEVER_SLOTS = frozenset({g.S_PROPERTY, g.S_AMBIENT, g.S_GARAGE, *g.SPOT})
@@ -279,6 +291,36 @@ def own_words(mh):
     return _OWN_WORDS[mh]
 
 
+_BODY_SLOTS = []
+
+
+def body_slots():
+    """{word: {slot}}: the body slots (garagemods.MODS, not SHARED_SLOTS) each part of body_owners() is listed in."""
+    if not _BODY_SLOTS:
+        where, every = {}, {u['word'] for u in g.UPGRADES.values()}
+        for mh, slots in gm.MODS.items():
+            for slot, (opts, stock, _) in slots.items():
+                if slot in SHARED_SLOTS:
+                    continue
+                for w in gm.words(opts) + gm.words(stock):
+                    if w not in every:
+                        where.setdefault(w, set()).add(slot)
+        _BODY_SLOTS.append(where)
+    return _BODY_SLOTS[0]
+
+
+def other_parts(mh, words):
+    """1.2.7, adapted from Save Garage 1.60.0 (vehicleshare.other_parts, truckcode-160, PARTS FROM OTHER CARS IN A CODE):
+    (kept, skipped) of wrong_parts(mh, words), each [(word, slot)] in their order. kept: the slot is one this model has
+    (garagemods.slots: the part goes in, as shared); skipped: no slot of that name on this model (left out)."""
+    where, mine, kept, skipped = body_slots(), gm.slots(mh), [], []
+    for w in wrong_parts(mh, words):
+        slots = sorted(where.get(w, ()))
+        have = [s for s in slots if s in mine]
+        (kept if have else skipped).append((w, (have or slots or [None])[0]))
+    return kept, skipped
+
+
 def wrong_parts(mh, words):
     """The words (ints, in their order) that are a body part of other models only: what Save Garage's import refuses
     as share_wrong_part (it names the first one)."""
@@ -330,9 +372,11 @@ def _plate_ok(p):
 
 def check_car(car, code='share_bad_code'):
     """The car dict read strictly -> the same dict, normalised (lower-case hex)."""
-    if not isinstance(car, dict) or set(car) - CAR_KEYS or not CAR_KEYS <= set(car):
+    if not isinstance(car, dict) or set(car) - CAR_KEYS - OPT_KEYS or not CAR_KEYS <= set(car):
         raise _err(code, 'fields')
     model = _hex8(car['model'], 'model', code)
+    if 'spec' in car and (car['spec'] != 'police' or model not in g.POLICE_SPEC):
+        raise _err(code, 'spec')                    # 1.2.7 (Save Garage 1.58.0 SPEC): only 'police', only on a police-spec model
     preset = _hex8(car['preset'], 'preset', code)
     name = car['name']
     if not isinstance(name, list) or len(name) != 2:
@@ -362,8 +406,11 @@ def check_car(car, code='share_bad_code'):
         rs.append([_h(item), _h(slot), r[2], r[3]])
     if len({r[1] for r in rs}) != len(rs):
         raise _err(code, 'rows')
-    return {'model': _h(model), 'preset': _h(preset), 'name': [_h(x) for x in n], 'plate': car['plate'],
-            'words': [_h(w) for w in ws], 'rows': rs}
+    out = {'model': _h(model), 'preset': _h(preset), 'name': [_h(x) for x in n], 'plate': car['plate'],
+           'words': [_h(w) for w in ws], 'rows': rs}
+    if 'spec' in car:                               # 1.2.7: kept (OPT_KEYS)
+        out['spec'] = 'police'
+    return out
 
 
 # ---------------------------------------------------------------- the code
@@ -374,6 +421,8 @@ def encode(car, use_base=True):
     m = g.MODELS.get(mh)
     if m is None:
         raise _err('share_unknown_model')
+    if 'spec' in car:
+        raise _err('share_bad_code', 'spec')            # 1.2.7: SGV1 has no place for it (Save Garage 1.58.0); encode_any
     w = _Writer()
     w.put(mh, 32)
     preset = int(car['preset'], 16)
@@ -452,7 +501,7 @@ def clean(text):
         raise _err('share_empty')
     if len(text) > MAX_CODE * 4:
         raise _err('share_too_long')
-    t = re.sub(r'\s+', '', text).strip('`\'"<>')
+    t = re.sub(r'\s+', '', DASHES.sub('-', INVISIBLE.sub('', text))).strip('`\'"<>\u201c\u201d\u2018\u2019')
     if not t:
         raise _err('share_empty')
     if len(t) > MAX_CODE:
@@ -785,7 +834,21 @@ def _bits2(car, t):
         w.put(1 if qty != 1 else 0, 1)
         if qty != 1:
             w.gamma(qty - 2)
+    if car.get('spec') == 'police':                     # 1.2.7 (Save Garage 1.58.0): one 1 bit after the rows, only then
+        w.put(1, 1)
     return w.bits()
+
+
+def encode_any(car):
+    """1.2.7: the long code every version reads (SGV1), or for a car on its police spec the SGV2 code: SGV1 has no place
+    for the spec (Save Garage 1.58.0 refuses SGV1 for it too)."""
+    return encode2(car) if isinstance(car, dict) and 'spec' in car else encode(car)
+
+
+def decode_any(text):
+    """1.2.7: an SGV1 or SGV2 code -> the car dict, by the version in its head (decode or decode2, their errors)."""
+    m = re.match(r'(?i)\s*SGV(\d{1,3})-', text) if isinstance(text, str) else None
+    return decode2(text) if m and int(m.group(1)) == VERSION2 else decode(text)
 
 
 def encode2(car):
@@ -910,10 +973,15 @@ def _decode2(data):
             eq = bool(r.get(1))
             qty = r.gamma() + 2 if r.get(1) else 1
             rows.append([_h(item), _h(slot), eq, qty])
-        if r.left():
-            raise ValueError('bits left over')
+        police = False
+        if r.left():                                # 1.2.7 (Save Garage 1.58.0 SPEC): one 1 bit, the police spec, nothing after
+            if r.get(1) != 1 or r.left() or mh not in g.POLICE_SPEC:
+                raise ValueError('bits left over')
+            police = True
     except ValueError as e:
         raise _err('share_bad_code', str(e)) from e
     car = {'model': _h(mh), 'preset': _h(preset), 'name': [_h(n1), _h(n2)], 'plate': plate,
            'words': [_h(w) for w in words], 'rows': rows}
+    if police:
+        car['spec'] = 'police'
     return check_car(car)

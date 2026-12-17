@@ -147,6 +147,11 @@
     const undoGhost = `<span class="mny-undo word">${h.icon('undo')}<span>${h.esc(h.t('mnyUndo'))}</span></span>`;
     return `<div class="mny-notes" id="mny-notes">${live}${note(false, ...bad, can ? `<span class="mny-fix">${words}</span>` : '')}${note(true, `${say('mnyFixed',{x:b(x.lim)})} <span>${keep}</span>`, gone > 0 ? '' : say('mnyKept',{y:b(x.top)}), lost, undoGhost)}</div>`;
   }
+  // 1.2.7: above the safe maximum the bank writes Family Savings boxes under the account (engine bank._bank: 400,000, 500,000,
+  // 1,000,000, then more 1,000,000 boxes), each box with its money row. Past BOX_WARN boxes the page says so: no PS5 test,
+  // and a player of Save Garage (#21) saw buying slow down with 3,218 extra money stacks (a different kind of box)
+  const BOX_WARN = 100;
+  const boxesFor = over => over <= 0 ? 0 : over <= 400000 ? 1 : over <= 900000 ? 2 : 3 + Math.ceil(Math.max(0, over - 1900000) / 1000000);
   function bank(h, x, B) {
     const plus = n => `<button type="button" class="mny-btn" data-action="mnyAdd" data-key="${h.esc(x.key)}" data-by="${n}" ${h.blocked() || x.bad || x.v + n > x.cap ? 'disabled' : ''}>+${usd(h, n)}</button>`, t = tierOf(x.i);
     const sum = B.boxes.reduce((a, b)=>a + Number(wide(b.cap)), 0); let at = 0;     // the bills fly to the middle of each tube that is open
@@ -155,7 +160,7 @@
     const now = `<span class="mny-long">${h.esc(h.t('mnyNow'))}</span><span class="mny-short">${h.esc(h.t('mnyNowS'))}</span>`, sub = x.bad ? `<small class="mny-bad" id="${lineId(x)}">${h.esc(h.tv('mnyWhole',{x:usd(h, x.cap)}))}</small>` : `<small id="${lineId(x)}">${h.esc(h.t('mnySafeSub'))}</small>`;
     return `<section class="mny-bank${x.changed ? ' chg' : ''}${x.bad ? ' wrong' : ''}" id="mny-bank" aria-labelledby="mny-bank-h">
       <header class="mny-bh"><h3 id="mny-bank-h">${h.esc(h.t('mnyBank'))}</h3>${t ? `<em class="mny-tier t-${t}">${TIERS[t]}</em>` : ''}<p class="mny-now">${now} <b>${usd(h, x.i.value)}</b>${x.changed && x.v !== x.i.value ? ` <span class="mny-to"><i aria-hidden="true">→</i> <b>${usd(h, x.v)}</b></span>` : ''}</p></header>
-      ${problem(h, x, B)}
+      ${problem(h, x, B)}${x.changed && boxesFor(x.v - x.lim) > BOX_WARN ? `<p class="mny-gap" id="mny-boxes" role="note">${h.icon('alert')}<span>${h.esc(h.tv('mnyBoxes',{n:h.money(boxesFor(x.v - x.lim)), r:h.money(2 * boxesFor(x.v - x.lim)), m:BOX_WARN}))}</span></p>` : ''}
       <div class="mny-enter">${box(h, x, 'mny-in-bank-' + x.i.inv, x.stuck > 0 && x.changed && !x.bad ? '' : back(h, x))}<div class="mny-quick">${steps(x).map(plus).join('')}${maxBtn(h, x)}</div></div>
       <div class="mny-rules"><p class="mny-safe">${h.icon(x.bad ? 'alert' : 'check')}<span><b>${h.esc(h.tv('mnySafe',{x:usd(h, x.lim)}))}</b>${sub}</span></p>${x.top > x.lim && x.lim > 0 ? swap(h, x, 'wide', `<span><b>${h.esc(h.tv('mnyMore',{x:usd(h, x.lim)}))}</b><small>${h.esc(h.t('mnyMoreSub'))}</small></span>`) : ''}</div>
       <div class="mny-hold${fly ? ' fly' : ''}"><div class="mny-own"><p class="mny-sum good"><span>${h.esc(h.t('mnyCan'))}</span>${roll(h, B.spend)}</p>${B.boxes.length ? `<ul class="mny-tubes">${B.boxes.map((b, k)=>tube(h, b, k)).join('')}</ul>` : ''}</div>
@@ -202,10 +207,13 @@
     const touched = xs.some(x=>x.changed || x.bad), no = h.blocked();
     const head = `<header class="ecat-pane-head mny-head"><span class="ecat-ic" aria-hidden="true">${h.icon('money')}</span><div><h2>${h.esc(h.t('insMoney'))}</h2><p class="muted small">${h.esc(h.t('mnySub'))}</p></div>${xs.length ? `<div class="mny-do"><button type="button" class="mny-btn mny-back" data-action="mnyUndoAll" title="${h.esc(h.t('mnyUndoAll'))}" ${no || !touched ? 'disabled' : ''}>${h.icon('undo')}<span>${h.esc(h.t('mnyReset'))}</span></button><button type="button" class="mny-all" data-action="mnyAll" ${no || xs.every(full) ? 'disabled' : ''}>${h.icon('bolt')}<span>${h.esc(h.t('mnyAll'))}</span></button></div>` : ''}</header>`;
     const why = `<details class="mny-why" id="mny-why"${S.why ? ' open' : ''}><summary>${h.icon('info')}<span>${h.esc(h.t('mnyWhy'))}</span>${h.icon('chevron', 'mny-chev')}</summary><ul>${WHY.map(([ic, k])=>`<li>${h.icon(ic)}<span>${h.esc(h.t(k))}</span></li>`).join('')}</ul></details>`;
-    const gap = xs.some(x=>x.i.kind === 'cash' && x.i.inv === 1) ? '' : `<p class="mny-gap" id="no-jason-cash">${h.face(1)}<span>${h.esc(h.t('noJasonCash'))}</span></p>`;      // $0 has no row in a save: nothing to type in
+    // $0 has no row in a save: nothing to type in. 1.2.7: Lucia too (on 145 of the 385 saves of the owner's PC her card was
+    // just missing; Save Garage 1.63.0 names the character with no cash row)
+    const gaps = [0, 1].filter(n=>!xs.some(x=>x.i.kind === 'cash' && x.i.inv === n));
+    const gap = gaps.map(n=>`<p class="mny-gap" id="no-${n ? 'jason' : 'lucia'}-cash">${h.face(n)}<span>${h.esc(h.t(n ? 'noJasonCash' : 'noLuciaCash'))}</span></p>`).join('');
     if (!xs.length) return `<div class="mny" id="mny">${head}<p class="mny-none">${h.icon('money')}${h.esc(h.t('mnyNone'))}</p>${why}</div>`;
     return `<div class="mny" id="mny">${head}${bk ? `<div class="mny-top">${wallet(h, bk, B, of('savings'), of('pending'))}${bank(h, bk, B)}</div>` : ''}`
-      + `<div class="mny-cards n${small.length + (gap ? 1 : 0)}">${small.map(x=>card(h, x)).join('')}${gap}</div>${why}</div>`;
+      + `<div class="mny-cards n${small.length + gaps.length}">${small.map(x=>card(h, x)).join('')}${gap}</div>${why}</div>`;
   }
   // only #mny and the bar at the bottom: the rest of the page stays as it is
   function redraw(h) { h.paint('mny', pane(h), true); place(); h.done(); }

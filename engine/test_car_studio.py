@@ -20,7 +20,7 @@ read (edits stay in memory); the picture route runs on 127.0.0.1.
               refused. 0.6.5 plates: only on a car parked in a garage spot with a game-written garage-form record
               (plate_why None): the 8 bytes in the game's layout, the CRC and nothing else of the record changed; a car
               elsewhere refused (plate_not_editable), a bad layout or another car's plate (any spacing) refused.
-              0.8.5: a car plate_trial lets through (not parked but personal or pool, a street-form record, a record
+              0.8.5: a car plate_trial lets through (1.2.6: no longer not parked; a street-form record, a record
               with no plate yet; one record of its own) changes the same way, a Trial; any other reason still refused
   D route     GET /pic/r/<rim>.webp serves the checked bytes as image/webp; an unknown rim 404; POST /api/studio lists
               the 569 rims; a rim's credit opens the source's wheels page
@@ -491,7 +491,7 @@ def tune_removed_car():
 def owned_plates():
     """0.6.5: a plate changed on an owned car (plate_why None) and refused everywhere else. 0.8.5: also on a car whose
     why plate_trial lets through (a Trial), still refused for any other why."""
-    found, elsewhere, trial = None, None, None
+    found, elsewhere, trial, outside = None, None, None, None
     for f in sorted((Path.home() / 'Documents' / 'GTA VI Saves').rglob('memory.dat')):
         b = f.read_bytes()
         try:
@@ -507,13 +507,15 @@ def owned_plates():
             if rec is None or not nv._tunable(rec, set(st['row_keys'])) or not nv._model_id(rec['model']):
                 continue
             why = nv.plate_why(st, r)
+            if why == 'not_parked' and outside is None and nv._where(st['invs'][0], st)[r][0] in ('personal', 'pool'):
+                outside = (b, st, r, k)                # 1.2.6: a car outside the garages (personal or phone list)
             if why is None and found is None:
                 found = (b, st, r, k)
             elif why and not nv.plate_trial(st, r) and elsewhere is None:
                 elsewhere = (b, st, r, k, why)
             elif why and nv.plate_trial(st, r) and trial is None:
                 trial = (b, st, r, k, why)
-        if found and elsewhere and trial:
+        if found and elsewhere and trial and outside:
             break
     if not found:
         check(False, 'H plates: a save with a car parked in a garage spot whose plate can change')
@@ -555,6 +557,15 @@ def owned_plates():
         refused('plate_not_editable', ['%08x|p=QQ9 ZZ1' % k2], 'H plates: a car whose why no Trial covers is refused (%s)' % why, b2)
     else:
         check(False, 'H plates: a save with a car whose plate cannot change')
+    # 1.2.6 (Save Garage's PLATE_EDIT): a car outside the garages never gets a typed plate, not even as a Trial: the game
+    # puts its own plate back (a user's plate went back to BOB  RU on a car parked outside his house)
+    check(nv.PLATE_TRIAL_WHY == ('street_record', 'no_plate'), 'H plates 1.2.6: not_parked is no Trial reason', nv.PLATE_TRIAL_WHY)
+    if outside:
+        b4, st4, r4, k4 = outside
+        check(not nv.plate_trial(st4, r4), 'H plates 1.2.6: a personal or phone-list car is no plate Trial')
+        refused('plate_not_editable', ['%08x|p=QQ9 ZZ1' % k4], 'H plates 1.2.6: a typed plate on a car outside the garages is refused', b4)
+    else:
+        check(False, 'H plates 1.2.6: a save with a personal or phone-list car that has a record')
     if trial:                                           # 0.8.5: a Trial, exactly the 8 plate bytes as for a parked car
         b3, st3, r3, k3, why3 = trial
         check(why3 in nv.PLATE_TRIAL_WHY, 'H plates 0.8.5: plate_trial only lets through its own reasons', why3)

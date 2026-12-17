@@ -102,6 +102,10 @@ class Server(ThreadingHTTPServer):
     """The page's and the phone door's HTTP server: on Windows its address and port are the editor's alone
     (SO_EXCLUSIVEADDRUSE instead of SO_REUSEADDR; see the top of this file). Elsewhere Python's own server."""
     allow_reuse_address = not WINDOWS   # Linux, macOS: a restart may bind while old connections still wait (TIME_WAIT)
+    # 2026-12-16: how many connections may wait until the server gets to them. Python's own 5 is too few: the page asks for
+    # some 40 files when it opens, and on a busy PC Windows then refused the rest, so the page opened without its Outfits,
+    # Share codes and Community cars, and said nothing
+    request_queue_size = 128
 
     def server_bind(self):
         if WINDOWS:

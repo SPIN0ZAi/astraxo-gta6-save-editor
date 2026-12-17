@@ -316,6 +316,24 @@ def first_need_key(src):
     return src, False
 
 
+# 2026-12-14, the Save Garage bridge (owner's copy, Trial): a download or Upload that goes through Save Garage needs no
+# GarlicSaves key here, so the way to it comes before need_key(). Exactly these lines, once, as the first statement; every
+# other way still meets need_key() first (checked on the source with them taken out). Their own tests: engine\test_sgbridge.py
+SG_UPLOAD = ("    send = sg_sender() if bridge_note(STATE['session']) else None   # 2026-12-14: this download goes back through Save Garage\n"
+             "    if send is None:\n"
+             "        need_key()                                  # 0.3.2: before any save is held (hold_save) or any helper starts\n",
+             "    need_key()                                      # 0.3.2: before any save is held (hold_save) or any helper starts\n")
+SG_DOWNLOAD = ("    if bridge_on():\n        return job_download_sg(owner)\n    need_key() ", "    need_key() ")
+
+
+def without_bridge(src, lines):
+    """(the source with the bridge's lines as they were before it, True when they are there once and start its first statement)."""
+    body = ast.parse(src).body[0].body
+    first = body[1] if ast.get_docstring(ast.parse(src).body[0]) is not None else body[0]
+    ok = src.count(lines[0]) == 1 and src[:src.index(lines[0])].count('\n') == first.lineno - 1
+    return (src.replace(lines[0], lines[1]), True) if ok else (src, False)
+
+
 def t_code():
     old_src, new_src = OLD_APP.read_text('utf-8'), NEW_APP.read_text('utf-8')
     # 2026-12-12 (adversarial review of 0.9.4): the checks below compare lines as str.splitlines() cuts them. It also cuts
@@ -329,7 +347,9 @@ def t_code():
             'spawn', 'run_tool', 'vendor_env', 'read_slot', 'unlock_slots', 'use_console']
     # 0.3.2, the no-key rule: job_upload gains exactly one line, need_key(), as its first statement (before any save is held)
     keyed = dict(na)
-    keyed['job_upload'], had = first_need_key(na['job_upload'])
+    ju, sg_up = without_bridge(na['job_upload'], SG_UPLOAD)
+    keyed['job_upload'], had = first_need_key(ju)
+    had = had and sg_up
     # 0.6.4 (the owner: "the engine tests that fail now ... how to fix it?"): pinned to the last published editor, line for
     # line (engine\test_pins.py: 0.6.3, plus this update's own lines); every update since this round changed some of these
     # definitions on purpose, each with its own tests, so the old base could never pass again
@@ -345,7 +365,8 @@ def t_code():
           < jr.index("STATE['readyToUpload'] = True") and not test_pins.drift('app.py', ['job_restore']),
           'C1 job_restore: one restore_by_content(sess) line (0.3.2 review), after the slots marked modified and before '
           'readyToUpload; as in %s, line for line' % test_pins.BASE_NAME, (add, rem, test_pins.diff_of('app.py', 'job_restore')))
-    jd, had = first_need_key(na['job_download'])        # 0.3.2, the no-key rule: need_key() first (checked here, then left out)
+    jd, sg_down = without_bridge(na['job_download'], SG_DOWNLOAD)
+    jd, had = first_need_key(jd)        # 0.3.2, the no-key rule: need_key() first (checked here, then left out)
     # 1.0.1 (the owner: "add the GarlicSaves is down when server are down"): the GarlicSaves check raises garlic_fail()
     # (garlic_down when GarlicSaves' own server fails, else garlic_unreachable as before; engine\test_garlic_down.py D6).
     # That one line, there exactly once, is compared as 0.3.1's raise; everything else as before.
@@ -361,7 +382,7 @@ def t_code():
     # could then go before build_accounts (every download would stop; the adversarial review of fc8d279).
     key = [x for x in add if 'KEY_NONE' in x]
     add = [x for x in add if x not in key]
-    check(had and j101 and rem == [] and len(add) == 1 and add[0].split('#')[0].rstrip() == '    note_originals(sess, accounts)'
+    check(had and sg_down and j101 and rem == [] and len(add) == 1 and add[0].split('#')[0].rstrip() == '    note_originals(sess, accounts)'
           and jd.index("\n        raise Fail('download_failed', 'no files')\n") < jd.index('note_originals(sess, accounts)') < jd.index("sess / 'pristine'")
           and not re.search('[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]', na['job_download'])
           and [x.split('#')[0].rstrip() for x in key] == ['        if KEY_NONE.search(err):', "            raise Fail('garlic_unreachable', KEY_NONE_MSG)"]

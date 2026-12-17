@@ -86,7 +86,10 @@ def rules():
     words, _ = ce._bike_words()
     cw, bw = next(w for w in cars[mh]['exhaust'] if w not in words), next(w for w in words if w not in ce._not_bikes())
     check(go(bike, put=[cw]) == 'bike' and go(car, put=[bw]) == 'bike', 'B a car part on a bike, a bike part on a car', (go(bike, put=[cw]), go(car, put=[bw])))
-    sp = part('snorkel')
+    # 2026-12-16: a body part in a place the model has (the Buffalo has no snorkel place: refused, below)
+    sp = next(w for h, o in sorted(cars.items()) if h != mh for w in o.get('bullbars', ()) if not ce.own(mh, w) and ce.may(mh, 'sedan', w, parts, parts) is None)
+    check(go(car, put=[part('snorkel')]) == 'no_place', 'B a body part in a place this model does not have (snorkel on the Buffalo)', go(car, put=[part('snorkel')]))
+    check(go(car, put=[part('wheel_camber_front')]) is None, 'B a setting is no place of the body: not refused for that')
     new, what, other = ce.plan(parts, mh, 'sedan', [sp], factory=parts)
     check(new == [p & 0xffffffff for p in parts] + [sp] and what == {'on': 1, 'other': 1} and other == {sp}, 'B a new place: at the end, the rest as it was')
     back, what, _ = ce.plan(new, mh, 'sedan', (), [sp], factory=parts)
@@ -262,6 +265,10 @@ def real(full):
             put, used = [], []
             def add(w):
                 s = ce.place_of(w)
+                # 2026-12-16: no list longer than the game ever wrote (car_editor.MAX_WORDS; refused by plan, checked in F)
+                grow = len({ce.place_of(p) for p in parts} | set(used) | {s}) - len({ce.place_of(p) for p in parts})
+                if len(parts) + grow > ce.MAX_WORDS:
+                    return False
                 if s in used or any(ce._clash(s, x) for x in used) or ce.may(rec['model'], kind, w, [p for p in parts if ce.place_of(p) not in used], [p & 0xffffffff for p in factory]):
                     return False
                 put.append(w), used.append(s)
@@ -299,7 +306,10 @@ def real(full):
                 try:
                     new, log = nv.tune_cars(b, [tune])
                 except money.SaveError as e2:
-                    check(str(e2) == 'car_rows_changed', 'D the same without the finish', e2)
+                    # 2026-12-16 Wraps & stickers: a Pay 'n' Spray car keeps its body colour too (paint_pns for a paint1..3_colour word)
+                    colour = any((ce.place_of(int(w, 16)) or '').startswith(('paint1_colour', 'paint2_colour', 'paint3_colour', 'manufacturer_paint'))
+                                 for x in tune.split('|')[1:] if x.startswith('f=') for w in x[2:].split(','))
+                    check(str(e2) == 'car_rows_changed' or (str(e2) == 'paint_pns' and colour), 'D the same without the finish', e2)
                     continue
             st2, _, _ = read(new)
             got = [p & 0xffffffff for p in nv._parts_of(st2['by_key'][k]['blob'])]
@@ -326,9 +336,133 @@ def real(full):
     check(done > 20, 'D cars written and read back', done)
 
 
+def fit_places():
+    """2026-12-16 (fit check, Trial): a body part only where the model has the place; never what the game kept; the GTA+ Elegy has
+    its base model's lists; car_own_more.json adds own words; the page gets the fit numbers."""
+    print('-- F places, variants, kept parts, the fit numbers')
+    cars, home, draws = ce.load()['cars'], ce.load()['home'], ce._draws()
+    elegy, wide = nv.joaat('elegy'), 0x88093e1b
+    check(ce.base_model(wide) == elegy and ce.base_model(elegy) == elegy, 'F the GTA+ Elegy reads as the Elegy')
+    rr = cars[elegy].get('rims_rear', ())
+    check(rr and all(ce.own(wide, w) for w in rr) and all(ce.may(wide, 'sports', w) is None for w in rr), 'F the GTA+ Elegy\'s own rear rims are its own', len(rr))
+    # every model: a body part of a place it has not got is refused, a setting or a wheel part never for that
+    refused = bad = 0
+    kp = ce.kept()
+    sample = sorted(cars)[::9]
+    places = sorted({s for o in cars.values() for s in o})
+    for h in sample:
+        for s in places[::3]:
+            w = next((x for o in cars.values() for x in o.get(s, ()) if x in draws and not ce.own(h, x)), None)
+            if w is None:
+                continue
+            got = ce.may(h, 'sedan', w)
+            if got == 'no_place':
+                refused += 1
+                if s in cars[h] or (h, w) in kp:
+                    bad += 1
+    check(refused > 50 and bad == 0, 'F body parts refused only where the model has no such place', (refused, bad))
+    g = [(h, w) for h, w in sorted(kp) if home.get(w) and w in draws and home[w] not in cars.get(ce.base_model(h), {})][:200]
+    check(g and all(ce.may(h, 'sedan', w) != 'no_place' for h, w in g), 'F what the game kept is never refused for its place', len(g))
+    # car_own_more.json: its words count as own
+    h0 = sorted(cars)[0]
+    s0, w0 = next((s, w) for o in cars.values() for s, ws in o.items() for w in ws if s in cars[h0] and w not in cars[h0][s] and w in draws)
+    was = ce.more
+    try:
+        ce.more = lambda: {h0: {s0: frozenset([w0])}}
+        check(ce.own(h0, w0), 'F car_own_more.json: an added word is the model\'s own')
+    finally:
+        ce.more = was
+    # the crash study (3c) and the plan (I1): another model's body never; the police kit own only; places nobody proved only in the family
+    road = [m for m in entries() if nv.body_kind(m) not in ce.AIR + ce.OWN_ONLY + ('motorcycle',)]
+    for s in ('heli_body', 'bodyshell', 'turret'):
+        ws = [w for o in cars.values() for w in o.get(s, ())]
+        hit = [(m['id'], ce.may(m['hash'], nv.body_kind(m), w)) for m in road[::5] for w in ws[:2] if not ce.own(m['hash'], w)]
+        check(hit and all(r == 'not_foreign' for _, r in hit), 'F another model\'s %s is never put on' % s, [x for x in hit if x[1] != 'not_foreign'][:3])
+    # 2026-12-16 (join, review of cars-fit item 2): the kit is a set of words (Save Garage's police markers and roof light bars);
+    # real police models: 1044926f with light bar 5d95d924 (place 3b15e7e2), 17b17bf8 with marker e98f6ca0 (place 6bb95519)
+    kit = ce.police_kit()
+    check(kit.get(0x5d95d924) == '3b15e7e2' and kit.get(0xe98f6ca0) == '6bb95519', 'F the police kit: words and their places', sorted('%08x' % w for w in kit))
+    for model, kw in ((0x1044926f, 0x5d95d924), (0x17b17bf8, 0xe98f6ca0)):
+        ks = kit[kw]
+        check(ce.own(model, kw), 'F the police kit: %08x holds its own %08x' % (model, kw))
+        foreign = [w for o in cars.values() for w in o.get(ks, ()) if w != kw and not ce.own(model, w)]
+        anyw = foreign[:3] + [w for w in (cars.get(model, {}).get(ks, ())) if w != kw][:2]
+        for w in anyw:
+            check(ce.may(model, 'sedan', w, [kw], [kw]) == 'police_kit', 'F the police kit: %08x keeps %08x, %08x refused there' % (model, kw, w), ce.may(model, 'sedan', w, [kw], [kw]))
+            try:
+                got = ce.plan([kw], model, 'sedan', put=[w], factory=[kw])
+            except ValueError as e:
+                got = str(e)
+            check(got == 'police_kit', 'F the police kit: plan never puts %08x in place of %08x' % (w, kw), got)
+        try:
+            got = ce.plan([kw], model, 'sedan', off=[kw])
+        except ValueError as e:
+            got = str(e)
+        check(got == 'police_kit', 'F the police kit: plan never takes %08x off' % kw, got)
+        free = [w for w in foreign if w not in kit]
+        if model == 0x1044926f:
+            check(free and ce.may(model, 'sedan', free[0], [], [kw]) != 'police_kit', 'F the police kit: a car that does not hold it takes another (non-kit) word there', free[:1])
+    plain = road[0]['hash']
+    check(not ce.own(plain, 0x5d95d924) and ce.may(plain, 'sedan', 0x5d95d924) == 'police_kit', 'F the police kit: another model\'s light bar never goes on (own only)')
+    prov = ce.proven_places()
+    # proven: Save Garage's slots, the stance words, and what the game kept on a spawned car (the interior of the Schutzen and the
+    # Gauntlet Hellfire, save study); never seen kept: the steering wheel, the roll cage, doors, transmission
+    check({'bumper_f', 'spoiler', 'wheel_camber_front', 'suspension', 'livery', 'interior'} <= prov and not {'steering', 'interior_rollcage', 'doors', 'transmission'} & prov, 'F the proven places', sorted(prov)[:8])
+    un = [(m['hash'], w) for m in road[::7] for w in [x for o in cars.values() for x in o.get('steering', ())][:40] if not ce.own(m['hash'], w)]
+    res = [(h, w, ce.may(h, 'sedan', w)) for h, w in un]
+    check(res and all(r in ('own_only', 'no_place', 'bike') or (r is None and (ce._family(h, 'steering', w) or (h, w) in ce.kept())) for h, w, r in res)
+          and any(r == 'own_only' for _, _, r in res), 'F a steering wheel of another model only in the family', [x for x in res if x[2] is None and not ce._family(x[0], 'steering', x[1])][:3])
+    # (join 2026-12-16: road[0] is now the Airbus of cars-all, which has no spoiler place: 'no_place' came first; take a car with one)
+    car0 = next(m for m in road if 'spoiler' in cars.get(ce.base_model(m['hash']), {})); many = [p & 0xffffffff for p in car0['build']['parts']]
+    fill = [w for w, s in home.items() if s not in {home.get(p) for p in many}][:ce.MAX_WORDS]
+    sp0 = next(w for h, o in sorted(cars.items()) if h != car0['hash'] for w in o.get('spoiler', ()) if not ce.own(car0['hash'], w))
+    check(ce.may(car0['hash'], 'sedan', sp0, many + fill) == 'too_many' and ce.may(car0['hash'], 'sedan', sp0, many) != 'too_many', 'F at most 211 words a car (the longest list the game wrote)')
+    import json as _j
+    p = _j.loads(ce.page())
+    check(p.get('maxWords') == 211 and p.get('drops', {}).get('46268fee') == 'stickers' and 'bumper_f' in p.get('shapePlaces', []) and 'engine' not in p.get('shapePlaces', []), 'F the page: maxWords, drops, shapePlaces')
+    check(all(k in p for k in ('geo', 'more', 'placesOf', 'kept', 'base', 'handlingPlaces', 'bonehash', 'dmg', 'made', 'xnames')) and p['base'].get('88093e1b') == '%08x' % elegy
+          and len(p['bonehash']) == len(ce.garagepartswap.BONES), 'F the page gets the fit numbers')
+
+
+def every_owned(full):
+    """1.2.7 one car editor: every car of a save that the old Car Studio opened (its catalog item has `studio`) has its
+    entry in the page's ids, the cars beside the offer too (the Elegy's widebody, a held Boxville), so the page never waits forever.
+    The saves of testdata and every 20th other one (--all: every save; reading the catalog of one takes some seconds)."""
+    print('-- E every owned car opens in the page')
+    import json
+    ids = json.loads(ce.page())['ids']
+    files = copies = 0
+    extra = {v['id'] for v in nv.car_parts.load(nv._base())['extra'].values()}
+    seen_extra, lost = set(), []
+    own = [f for f in saves() if HERE in f.parents]
+    for f in own + [f for i, f in enumerate(x for x in saves() if HERE not in x.parents) if full or i % 20 == 0]:
+        try:
+            c = nv.catalog(f.read_bytes())
+        except Exception:
+            continue
+        if not c.get('items'):
+            continue
+        files += 1
+        for it in c['items']:
+            if not it.get('studio') or not it.get('own'):
+                continue
+            copies += len(it['own'])
+            if it['id'] in extra:
+                seen_extra.add(it['id'])
+            if it['id'] not in ids or not isinstance(ids[it['id']], list) or len(ids[it['id']]) != 2:
+                lost.append((f.name, it['id']))
+    print('    %d owned copies with a Studio in %d saves; cars beside the offer seen: %s' % (copies, files, sorted(seen_extra)))
+    check(files > 3 and copies > 50, 'E owned cars were read', (files, copies))
+    check(not lost, 'E every owned car with a Studio has its page entry', lost[:8])
+    check(all(i in ids for i in extra) and all(i in ids for i in nv.catalog_data()['held']), 'E every extra and held entry of the catalog is in the page data')
+    check(all(ids[i][0] == '%08x' % h for h, v in nv.car_parts.load(nv._base())['extra'].items() for i in [v['id']] if i in ids), 'E an extra car has its own model hash')
+
+
 if __name__ == '__main__':
     full = '--all' in sys.argv
+    every_owned(full)
     data()
+    fit_places()
     rules()
     same_place()
     every_part(full)

@@ -100,6 +100,10 @@
      "return self._send(200, public_state())",
      "STATE['network'] = net_state(ok)",
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
+     "BRIDGE['stop'] = True           # 2026-12-14: a job Save Garage does: cancelled there too",
+     "if path == '/api/sg_bridge':          # 2026-12-14 Trial, owner copy: the Save Garage bridge on or off",
+     "bridge_set(isinstance(body, dict) and body.get('on') is True)",
+     "return self._send(200, public_state())",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
      "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
      "if path == '/api/careditor':         # 1.2.0 Car Editor (Trial): its parts data (about 1 MB, the same for every save)",
@@ -143,6 +147,8 @@
      "return self._send(200, share_build_code(body.get('slot'), body.get('pick')))",
      "if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars",
      "return self._send(200, share_file(body.get('text')))",
+     "if path == '/api/account' and bridge_on():",
+     "raise Fail('sg_not_here')",
      "cp = body.get('completion') or None",
      "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
      "tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)",
@@ -165,7 +171,18 @@
      "return self._send(200, raw=json.dumps(outfit_studio_read(body.get('slot'), body.get('who')), ensure_ascii=False, separators=(',', ':')).encode('utf-8'))",
      "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
      "bid, slot = str(body['id']), str(body['slot'])",
-     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
+     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})",
+     "if path == '/api/sg_ready':          # 2026-12-14 Trial: Save Garage locks the edited saves, before anything is deleted",
+     "if not STATE['readyToUpload'] or not bridge_note(STATE['session']):",
+     "raise Fail('nothing_to_upload')",
+     "return self._send(200, {'job': start_job('sg_ready', job_sg_ready)})",
+     "if path == '/api/sg_own':            # go on without Save Garage",
+     "return self._send(200, {'job': start_job('sg_own', job_sg_own)})",
+     "if path == '/api/sg_slot':           # unlock one more save of a Save Garage download",
+     "name = str(body.get('file') or '')",
+     "return self._send(200, {'job': start_job('sg_slot', lambda: job_sg_slot(name))})",
+     "if bridge_note(STATE['session']) and not bridge_ready():",
+     "raise Fail('sg_not_ready')"
     ]
    ],
    "H._local_only": [
@@ -260,6 +277,10 @@
      "return self._send(200, public_state())",
      "STATE['network'] = net_state(ok)",
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
+     "BRIDGE['stop'] = True           # 2026-12-14: a job Save Garage does: cancelled there too",
+     "if path == '/api/sg_bridge':          # 2026-12-14 Trial, owner copy: the Save Garage bridge on or off",
+     "bridge_set(isinstance(body, dict) and body.get('on') is True)",
+     "return self._send(200, public_state())",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
      "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
      "if path == '/api/careditor':         # 1.2.0 Car Editor (Trial): its parts data (about 1 MB, the same for every save)",
@@ -303,6 +324,8 @@
      "return self._send(200, share_build_code(body.get('slot'), body.get('pick')))",
      "if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars",
      "return self._send(200, share_file(body.get('text')))",
+     "if path == '/api/account' and bridge_on():",
+     "raise Fail('sg_not_here')",
      "cp = body.get('completion') or None",
      "tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)",
      "tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)",
@@ -325,7 +348,18 @@
      "return self._send(200, raw=json.dumps(outfit_studio_read(body.get('slot'), body.get('who')), ensure_ascii=False, separators=(',', ':')).encode('utf-8'))",
      "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
      "bid, slot = str(body['id']), str(body['slot'])",
-     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
+     "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})",
+     "if path == '/api/sg_ready':          # 2026-12-14 Trial: Save Garage locks the edited saves, before anything is deleted",
+     "if not STATE['readyToUpload'] or not bridge_note(STATE['session']):",
+     "raise Fail('nothing_to_upload')",
+     "return self._send(200, {'job': start_job('sg_ready', job_sg_ready)})",
+     "if path == '/api/sg_own':            # go on without Save Garage",
+     "return self._send(200, {'job': start_job('sg_own', job_sg_own)})",
+     "if path == '/api/sg_slot':           # unlock one more save of a Save Garage download",
+     "name = str(body.get('file') or '')",
+     "return self._send(200, {'job': start_job('sg_slot', lambda: job_sg_slot(name))})",
+     "if bridge_note(STATE['session']) and not bridge_ready():",
+     "raise Fail('sg_not_ready')"
     ]
    ],
    "_clean_path": [
@@ -402,60 +436,6 @@
      "# 2026-12-11 review: an answer that is no JSON object is named by its number only. Its text went into the key card, the",
      "# state and the phone page, and a page around a valid answer would have carried the key with it.",
      "return int(code or 0), ans if isinstance(ans, dict) else {'error': 'GarlicSaves answered HTTP %s' % (code or '?')}"
-    ]
-   ],
-   "_import_slot": [
-    [
-     "mod = sess / 'mod' / Path(slot['dir']).name",
-     "if mod.exists():",
-     "shutil.rmtree(mod)",
-     "data, slot['editedAt'] = money.stamp_saved(data, time.time())",
-     "stage('encrypting')",
-     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
-     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
-     "stage('importing')",
-     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])"
-    ],
-    [
-     "# 2026-12-11 review (a refused Prepare left half a state): the new file is built beside the prepared one, in",
-     "# mod\\.new\\<folder>, and takes its place only after GarlicSaves encrypted it and the transfer library took it. Before,",
-     "# the prepared folder and the saved-at time were replaced first: when the encrypt was refused (no network, \"slow",
-     "# down\"), Upload still sent the Prepare before it, but Inspect save and Save Doctor read the refused file, and a",
-     "# Save Doctor fix built on it. Now a Prepare that fails leaves the file, its time and the change list as they were.",
-     "live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read",
-     "mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)",
-     "note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)",
-     "shutil.rmtree(mod.parent, ignore_errors=True)",
-     "data, edited_at = money.stamp_saved(data, time.time())",
-     "try:",
-     "stage('encrypting')",
-     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
-     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
-     "stage('importing')",
-     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])",
-     "except BaseException:",
-     "shutil.rmtree(mod.parent, ignore_errors=True)      # refused: the last prepared file stays the one the page reads",
-     "raise",
-     "# 2026-12-11 second review: the library holds the new save from here on and Upload sends it, so nothing below may fail",
-     "# the Prepare (a folder that could not change places left the page saying \"failed\" while Upload sent the new save).",
-     "# The game file and the note come first: if the engine ends before the folders changed places, or they cannot, the",
-     "# note still names what the library holds (safe_backup then leaves the older prepared file out, the page shows the",
-     "# right saved-at time) and Save Doctor, Inspect save and the weapon-variants fix read the kept file (_doctor_src).",
-     "side = sess / 'mod' / (slot['file'] + '.dat')",
-     "try:",
-     "side.write_bytes(data)",
-     "except OSError:",
-     "pass",
-     "try:",
-     "note.write_text(json.dumps({'sha': hashlib.sha256(data).hexdigest(), 'editedAt': edited_at, 'kinds': sorted({str(c.get('kind')) for c in changes or [] if isinstance(c, dict)})}), 'utf-8')",
-     "except OSError:",
-     "pass",
-     "try:",
-     "if _take_place(mod, live):",
-     "side.unlink(missing_ok=True)                   # the prepared folder holds it now",
-     "except Exception as e:                                 # whatever happens here, the Prepare stands",
-     "log('the prepared folder on this PC could not take the new files (%s)' % type(e).__name__)",
-     "slot['editedAt'] = edited_at"
     ]
    ],
    "_job_error": [
@@ -916,16 +896,6 @@
      "need_new_download()                 # 2026-12-12: after an Upload, a new download first"
     ]
    ],
-   "job_download": [
-    [
-     "raise Fail('garlic_unreachable')"
-    ],
-    [
-     "raise garlic_fail()",
-     "if KEY_NONE.search(err):                    # the relay closed without a key: GarlicSaves gave none, the PS5 is fine",
-     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
-    ]
-   ],
    "job_friend_get": [
     [],
     [
@@ -935,6 +905,8 @@
    "job_pair": [
     [],
     [
+     "if bridge_on():",
+     "return job_pair_sg()",
      "if LINUX and PORT_DENIED.search(ev.get('message') or ''):",
      "raise Fail('port_denied', LINUX_PORTS)"
     ]
@@ -954,14 +926,11 @@
      "**({'tattoos': tattoos} if tattoos else {}), **({'barber': barber} if barber else {}))"
     ]
    ],
-   "job_refresh_users": [
+   "job_restore": [
+    [],
     [
-     "raise Fail('garlic_unreachable')"
-    ],
-    [
-     "raise garlic_fail()",
-     "if err and KEY_NONE.search(err):        # the relay closed without a key (as in job_download)",
-     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
+     "if bridge_note(sess):",
+     "return bridge_restore(sess)"
     ]
    ],
    "job_swap": [
@@ -999,19 +968,6 @@
     [],
     [
      "need_new_download()                           # 2026-12-12: after an Upload, a new download first (before the first swap)"
-    ]
-   ],
-   "job_upload": [
-    [],
-    [
-     "ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user",
-     "note_took(sess)"
-    ]
-   ],
-   "load_account": [
-    [],
-    [
-     "mark_took(slots, owner, e['title'])"
     ]
    ],
    "loader_watch": [
@@ -1148,18 +1104,6 @@
      "note_ipv6_need('extended reply' in line or 'asked for IPv6' in line)"
     ]
    ],
-   "public_state": [
-    [],
-    [
-     "v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters",
-     "s['characters'] = _characters_view(s['slots']) if own_looks is not None and money_policy(pol).get('characters') else None   # 2026-12-11",
-     "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
-     "s['uploaded'] = uploaded()             # 2026-12-12: this download went up already: a change needs a new download first",
-     "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
-     "s['console']['tzGuess'] = tz_guess_view(s['console'].get('hostId'))     # 2026-12-12: the PS5's time zone, from the cache",
-     "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
-    ]
-   ],
    "read_slot": [
     [
      "'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved}"
@@ -1168,21 +1112,6 @@
      "menu_saved, menu_title = menu_info(top)     # 2026-12-12: the time and name the game's Load menu shows (chives.dat), also after a Prepare",
      "'locked': locked, 'garageFree': info.get('garageFree'), 'policySig': policy_sig(mp), 'progress': progress, 'gameSaved': game_saved,",
      "'menuSaved': menu_saved, 'menuTitle': menu_title}"
-    ]
-   ],
-   "restore_session": [
-    [
-     "_use_base(s, swapped)"
-    ],
-    [
-     "if s['modified'] and _prepared(sess, f.name).get('editedAt'):",
-     "s['editedAt'] = _prepared(sess, f.name)['editedAt']",
-     "try:",
-     "came = json.loads(swapped.with_name(swapped.name + '.json').read_text('utf-8'))",
-     "except (OSError, ValueError):",
-     "came = None",
-     "_use_base(s, swapped, came if isinstance(came, dict) else None)",
-     "mark_took(slots, owner, title)"
     ]
    ],
    "save_summary": [
@@ -1214,6 +1143,14 @@
      "return money.scan(data, mp) if mp.get('phone') or mp.get('gangops') or pack or playas else money.scan(data)"
     ]
    ],
+   "start_job": [
+    [
+     "choice=None, friend=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+    ],
+    [
+     "choice=None, friend=None, sg=None, started=round(time.time(), 1))      # started: the page shows the elapsed time"
+    ]
+   ],
    "swap_sources": [
     [
      "\"\"\"[{id, user, subtitle, file, where, saved, progress, gameSaved, path}] newest first, one per distinct save file.\"\"\"",
@@ -1229,6 +1166,171 @@
     [],
     [
      "tz_guess_view(c.get('hostId'))     # 2026-12-12 review: the PS5's time zone worked out beside the work below, so the page's first state has it"
+    ]
+   ],
+   "_import_slot": [
+    [
+     "mod = sess / 'mod' / Path(slot['dir']).name",
+     "if mod.exists():",
+     "shutil.rmtree(mod)",
+     "data, slot['editedAt'] = money.stamp_saved(data, time.time())",
+     "stage('encrypting')",
+     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
+     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
+     "stage('importing')",
+     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])"
+    ],
+    [
+     "# 2026-12-11 review (a refused Prepare left half a state): the new file is built beside the prepared one, in",
+     "# mod\\.new\\<folder>, and takes its place only after GarlicSaves encrypted it and the transfer library took it. Before,",
+     "# the prepared folder and the saved-at time were replaced first: when the encrypt was refused (no network, \"slow",
+     "# down\"), Upload still sent the Prepare before it, but Inspect save and Save Doctor read the refused file, and a",
+     "# Save Doctor fix built on it. Now a Prepare that fails leaves the file, its time and the change list as they were.",
+     "if bridge_note(sess) and slot['file'] == sgbridge.AUTOSAVE and len(data.rstrip(b'\\0')) + 16 > sgbridge.AUTOSAVE_MAX:",
+     "# 2026-12-14: Save Garage would refuse it at \"Get the save ready\": said now, before anything is built",
+     "raise Fail('sg_autosave_big', '%d bytes, at most %d' % (len(data), sgbridge.AUTOSAVE_MAX))",
+     "live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read",
+     "mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)",
+     "note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)",
+     "shutil.rmtree(mod.parent, ignore_errors=True)",
+     "data, edited_at = money.stamp_saved(data, time.time())",
+     "try:",
+     "if bridge_note(sess):           # 2026-12-14: Save Garage locks it, right before the upload (job_sg_ready)",
+     "z.unlink(missing_ok=True)",
+     "bridge_note_set(sess, ready=None, restore=False)",
+     "if label or list_param:",
+     "log('Save Garage keeps the name this save has on the PS5')",
+     "else:",
+     "stage('encrypting')",
+     "enc = sess / 'enc'; enc.mkdir(exist_ok=True)",
+     "out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))",
+     "stage('importing')",
+     "run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])",
+     "except BaseException:",
+     "shutil.rmtree(mod.parent, ignore_errors=True)      # refused: the last prepared file stays the one the page reads",
+     "raise",
+     "# 2026-12-11 second review: the library holds the new save from here on and Upload sends it, so nothing below may fail",
+     "# the Prepare (a folder that could not change places left the page saying \"failed\" while Upload sent the new save).",
+     "# The game file and the note come first: if the engine ends before the folders changed places, or they cannot, the",
+     "# note still names what the library holds (safe_backup then leaves the older prepared file out, the page shows the",
+     "# right saved-at time) and Save Doctor, Inspect save and the weapon-variants fix read the kept file (_doctor_src).",
+     "side = sess / 'mod' / (slot['file'] + '.dat')",
+     "try:",
+     "side.write_bytes(data)",
+     "except OSError:",
+     "pass",
+     "try:",
+     "note.write_text(json.dumps({'sha': hashlib.sha256(data).hexdigest(), 'editedAt': edited_at, 'kinds': sorted({str(c.get('kind')) for c in changes or [] if isinstance(c, dict)})}), 'utf-8')",
+     "except OSError:",
+     "pass",
+     "try:",
+     "if _take_place(mod, live):",
+     "side.unlink(missing_ok=True)                   # the prepared folder holds it now",
+     "except Exception as e:                                 # whatever happens here, the Prepare stands",
+     "log('the prepared folder on this PC could not take the new files (%s)' % type(e).__name__)",
+     "slot['editedAt'] = edited_at"
+    ]
+   ],
+   "answer_account": [
+    [],
+    [
+     "if BRIDGE['choice'] is not None:         # 2026-12-14: the download is Save Garage's: its question, answered there",
+     "return bridge_answer(owner, auto)"
+    ]
+   ],
+   "job_download": [
+    [
+     "raise Fail('garlic_unreachable')"
+    ],
+    [
+     "if bridge_on():",
+     "return job_download_sg(owner)",
+     "raise garlic_fail()",
+     "if KEY_NONE.search(err):                    # the relay closed without a key: GarlicSaves gave none, the PS5 is fine",
+     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
+    ]
+   ],
+   "job_refresh_users": [
+    [
+     "raise Fail('garlic_unreachable')"
+    ],
+    [
+     "if bridge_on():",
+     "raise Fail('sg_not_here')",
+     "raise garlic_fail()",
+     "if err and KEY_NONE.search(err):        # the relay closed without a key (as in job_download)",
+     "raise Fail('garlic_unreachable', KEY_NONE_MSG)"
+    ]
+   ],
+   "job_upload": [
+    [
+     "need_key()                                      # 0.3.2: before any save is held (hold_save) or any helper starts",
+     "_send_upload(c, lib, up)"
+    ],
+    [
+     "send = sg_sender() if bridge_note(STATE['session']) else None   # 2026-12-14: this download goes back through Save Garage",
+     "if send is None:",
+     "need_key()                                  # 0.3.2: before any save is held (hold_save) or any helper starts",
+     "ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user",
+     "send() if send else _send_upload(c, lib, up)",
+     "note_took(sess)"
+    ]
+   ],
+   "load_account": [
+    [],
+    [
+     "if bridge_note(sess):                           # a Save Garage download holds the one account it was made for",
+     "raise Fail('sg_not_here')",
+     "mark_took(slots, owner, e['title'])"
+    ]
+   ],
+   "public_state": [
+    [],
+    [
+     "v6 = ipv6_view()                            # outside LOCK too: it reads this PC's network adapters",
+     "s['characters'] = _characters_view(s['slots']) if own_looks is not None and money_policy(pol).get('characters') else None   # 2026-12-11",
+     "s['downloadOld'] = download_old()      # 0.8.8: getting or putting back a save needs a new download first",
+     "s['uploaded'] = uploaded()             # 2026-12-12: this download went up already: a change needs a new download first",
+     "s['sgPics'] = sgpics is not None and sgpics.on()           # 2026-12-10: clothes pictures from savegarage.dev (off in a users' build)",
+     "s['console']['tzGuess'] = tz_guess_view(s['console'].get('hostId'))     # 2026-12-12: the PS5's time zone, from the cache",
+     "s['sg'] = bridge_view()                                    # 2026-12-14: the Save Garage bridge, the Free key (None: not Windows)",
+     "s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it"
+    ]
+   ],
+   "refresh_paired": [
+    [],
+    [
+     "if bridge_on():                          # 2026-12-14: the pairing that counts is Save Garage's",
+     "STATE['paired'] = bridge_paired(c)"
+    ]
+   ],
+   "restore_session": [
+    [
+     "_use_base(s, swapped)",
+     "slots=slots, readyToUpload=any(s['modified'] for s in slots), accounts=accounts)"
+    ],
+    [
+     "if bridge_note(sess):       # 2026-12-14: its library stays as downloaded; the note says a save is prepared",
+     "s['modified'] = bool(_prepared(sess, f.name).get('sha'))",
+     "if s['modified'] and _prepared(sess, f.name).get('editedAt'):",
+     "s['editedAt'] = _prepared(sess, f.name)['editedAt']",
+     "try:",
+     "came = json.loads(swapped.with_name(swapped.name + '.json').read_text('utf-8'))",
+     "except (OSError, ValueError):",
+     "came = None",
+     "_use_base(s, swapped, came if isinstance(came, dict) else None)",
+     "mark_took(slots, owner, title)",
+     "slots=slots, accounts=accounts,",
+     "readyToUpload=any(s['modified'] for s in slots) or (bridge_note(sess) or {}).get('restore') is True)"
+    ]
+   ],
+   "upload_check": [
+    [],
+    [
+     "if bridge_note(sess):        # 2026-12-14: its library stays as downloaded: the edited saves go through Save Garage",
+     "# 2026-12-17: also with none prepared (Restore original): Save Garage then sends the PS5's own files, free as 0.3.1",
+     "# says (test_paid_by_content R2 on the owner's downloads through the bridge: every file counted as changed before)",
+     "return {'paid': bool(edited), 'expect': None if edited else {}, 'changed': edited, 'files': len(plan)}"
     ]
    ]
   },
@@ -1608,7 +1710,7 @@
      "if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and \"wear it now\"",
      "if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never",
      "raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit",
-     "if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks]:    # with a look. The wardrobe's",
+     "if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks if w['look'] is not None]:    # with a look. The wardrobe's",
      "raise SaveError('playas_with_outfits')   # clothes ('garments') and the game's outfit list ('named': only its",
      "outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed",
      "repair = ch.get('repair', False)         # 2026-12-11 the bank only: its money into the boxes shops spend from, also",
@@ -1643,14 +1745,17 @@
      "want_playas.append((it['inv'], it['look']))",
      "continue",
      "if it['kind'] == 'characters':           # 2026-12-11 Trial: the same place and the same rules (characters)",
-     "if ch['newValue'] != 1 or ch.get('now') != it['now'] or not isinstance(ch.get('look'), str):",
-     "raise SaveError('stale_item')    # the choice was made on a save with another look",
-     "if it['inv'] in outfit_for:",
+     "body = ch.get('shape') is not None   # 1.2.6 Body sliders: with a look, or alone (look None)",
+     "if ch['newValue'] != 1 or ch.get('now') != it['now'] or not (isinstance(ch.get('look'), str) or body and ch.get('look') is None) \\",
+     "or body and ch.get('shapeNow') != it.get('shape'):",
+     "raise SaveError('stale_item')    # the choice was made on a save with another look (or other sliders)",
+     "if it['inv'] in outfit_for and ch.get('look') is not None:",
      "raise SaveError('playas_with_outfits')",
      "if any(n == it['inv'] for n, _ in want_playas):",
      "raise SaveError('playas_unknown')",
      "want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),",
-     "'here': ch.get('here', True), 'rest': ch.get('rest')})        # rest: own_looks.py",
+     "'here': ch.get('here', True), 'rest': ch.get('rest'),        # rest: own_looks.py",
+     "**({'shape': ch['shape']} if body else {})})",
      "secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)      # ammo, unnamed money",
      "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its OWN new car is left out",
      "for j, x in enumerate(sw):       # (swap[j] goes out for pick[j]; 2026-12-10: it was the last ones, the wrong car)",
@@ -2055,6 +2160,42 @@
      "if g['item'] not in have and g['item'] in lock:",
      "x['locked'] = 'thrillbillies'",
      "x.update(family_fields(g['item']))         # 2026-12-10: family, colour name, rgb (display only), where the hash matches"
+    ]
+   ],
+   "custom_pieces": [
+    [
+     "normal pick), not twice. Owned ones are left to _add_garments (stale_item there). Else not_in_catalog.\"\"\""
+    ],
+    [
+     "normal pick), not twice. Owned ones are left to _add_garments (stale_item there). Else not_in_catalog.",
+     "2026-12-16: a piece only other characters wear (npcindex) is refused with npc_not_kept, nothing written: the game deletes",
+     "such a wardrobe row at its next save (lookup's state 'npc').\"\"\"",
+     "if npcindex is not None and npcindex.is_npc(it):",
+     "raise M.SaveError('npc_not_kept')"
+    ]
+   ],
+   "lookup": [
+    [
+     "'unknown' (nobody here knows it: the page asks for the slot). Every result carries the slots offered.\"\"\""
+    ],
+    [
+     "'unknown' (nobody here knows it: the page asks for the slot). Every result carries the slots offered.",
+     "2026-12-16 (Trial page): 'npc', a piece only other characters wear (npcindex: Save Garage 1.63.1's and Kerosene's lists):",
+     "its kind in plain words, model, group, the body it is made for ('made': 'Lucia' / 'Jason' / None for another body), its",
+     "wearers ('by', at most 6, and 'more'), what a console showed ('console'), 'tryon' (a try-on costume piece: players'",
+     "reports differ), 'outfitSeen' (real saves hold it in that character's saved outfits: 'Lucia' / 'Jason' / None), 'shop'",
+     "False, and 'refused' npc_not_kept: such a",
+     "piece is never added as a wardrobe row (the game deletes those at its next save: 138 of 138 on the owner's PS5). It",
+     "comes before 'known': six.mics.dev knows most of them too, but not who wears them. 'known' and 'unknown' keep \"Add code\"",
+     "(a game update can bring new pieces); the page warns that the game deleted every such code seen so far.\"\"\"",
+     "npc = npcindex.info(it) if npcindex is not None else None",
+     "if npc:",
+     "stem = '%s_%s_%03d' % (k[0], k[1], k[4]) if k else None",
+     "made = {'lucia': WHO[0], 'jason': WHO[1]}.get(npc['body'])",
+     "return dict(out, state='npc', name=npc['kind'], model=npc['model'], group=npc['group'], made=made,",
+     "other=npc['body'] == 'other', by=npc['by'], more=npc['more'], console=npc['console'], tryon=npc['tryon'],",
+     "outfitSeen={'lucia': WHO[0], 'jason': WHO[1]}.get(npc['outfit_seen']), shop=False,",
+     "refused='npc_not_kept', pic=stem if stem and pics().get(stem) else None)"
     ]
    ]
   },
@@ -2771,9 +2912,13 @@
    ],
    "plate_trial": [
     [
+     "if why not in PLATE_TRIAL_WHY:",
+     "return False",
+     "if why == 'not_parked' and (where or _where(st['invs'][0], st))[r][0] not in ('personal', 'pool'):",
      "and _plate_raw(rec['blob']) is not None)"
     ],
     [
+     "if why not in PLATE_TRIAL_WHY:              # 1.2.6: never 'not_parked' (personal, phone list, street)",
      "and _plate_raw(rec['blob']) is not None and plate_parts(_plate_entry(rec), _parts_of(rec['blob']))[1])"
     ]
    ],
@@ -2939,7 +3084,7 @@
    "_look_flies": "b67520bef8a73dd3ad9f9d4d31ffbb9db866cb428e4314d3b8e091e2827b994f",
    "_menu_saved": "c69d1c10ef6fc3c229936aac1f1de7d07a3c7ca28a2ff78d2269b274cd166c4a",
    "_menu_time": "f23004608918f62b4e2a8ca77955dd86d59d0cf844fe190889e60e85a3e74c0a",
-   "_oe_guard": "3ef265373ce7b819157763a878995464bcc66e34d4b05365de2cd9357ca35aa6",
+   "_oe_guard": "ce5ea84a8938de347781ece771e3d9d6c12bfd8b71d363d8a58a9381ef45ec9d",
    "_oe_look": "9368ead421aac38809df272477b4849fcef91f88ea6433bc2b43c1d4d12f1cee",
    "_oe_look_kits": "0a9257adfc94c4f1f287eb60af6fcb70e826a2a877c1492a7f563bd36e699c72",
    "_oe_look_records": "dbd82a5f4fd4b1451a4012aea8fe5306175d946e7a1277642d30819c96c37f34",
@@ -2981,7 +3126,7 @@
    "_whose": "0c448d7a06c7d2b83ccbcaad3a0de920d0a021a30021f1d1f50cb96f2699a084",
    "_write_config": "ae4bec3a721e605779a724e90c5b852ec3400d20b566a50e5cb9cdd3c4720b18",
    "barber_read": "7e0a050f8218a29b8a4ffdc0033abbe343d2746436b7232b2110fa4209681495",
-   "characters_looks": "a9eb05abd3ff0080059a9b8fb56a3f8525deeed6e6f0d2dbd9b3cd623118edee",
+   "characters_looks": "0e2a093470ab9a763cf5df450149be2b99f53b2bd5bae6fd512af243c45fa740",
    "curl_run": "3ac64b0211ca1f2340ef37a0ae289c0da5491665239c1628088f6956eaef6917",
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
    "garlic_down_now": "33ef3c1a9a760a38d282e7428adb9d39344232f93bd2e5fe24f3c03a83bd41af",
@@ -2994,7 +3139,7 @@
    "ipv6_for_upload": "3855049aef8c0a1a8447cc66e464f8f1fe963f2ec8b41c615bbad5eb21d47e08",
    "ipv6_on": "15d3294ed236db25386ec34f173c84c097872ffcf8f831518b1152fc8826e47b",
    "ipv6_view": "50cc6ce7e4aaf993836ba599664a216059992e910cce0a98efde7752bda8b0fb",
-   "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
+   "job_backup_restore": "d3cbac8330613036e266b554fa10d8921c48f32914e35c182ae7eb148aaf5b31",
    "keep_private": "41c116f6fbf1cae66f9ea929b4c63c530395b21ce521f388e1a9ce54b9820881",
    "linux_documents": "ed85541ee46dc37303cea2b463d4f14aa64c70d1bf12f983b1190e2ab8562a7c",
    "linux_ipv4s": "4bee90bba1f3818d7ef8e4a31d805d338fa0e5371f38ea16137b846fb0150872",
@@ -3028,7 +3173,43 @@
    "tattoos_read": "244d1826213e6301373053488b18de37a9e7864fc59ac34791263f1a0a847838",
    "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89",
    "tz_guess_view": "a1396fd5a9af03a981e44022c714ea135393e0c931d4fe55b0776f0e73d6f2f5",
-   "uploaded": "0097a06c548c6b3f62d9e8a8f359c0e1fad5a8866eb23bd538f6c13cbe8ed04b"
+   "uploaded": "0097a06c548c6b3f62d9e8a8f359c0e1fad5a8866eb23bd538f6c13cbe8ed04b",
+   "_sg_ask": "c1cb3e6b4a6ea40dfb3eb3c323c6c736cc421e33c5aa22732371ae6e32ef7238",
+   "_sg_check": "c9b473b9f4a4ae7ea7d37c2267b19f94aa6d2f024dd563bac0e5ec96d2fbde0f",
+   "_sg_fail": "95eb7ee30ae29fb632182b7056da0b6d10efe2209330e1ea54346269366f8523",
+   "_sg_follow": "1bee832f4b8bbaa7999df07b7d064624990c38ec131a9c9d8f4acb54e5d0812d",
+   "_sg_inner": "c9e8ba3b4ff40994d895c14555392f9f7e93a53795ee74ce2a7f0f5472f6ee56",
+   "_sg_reopen": "93e4624e23b9dc17d38631d32d4ddde353172fd41a41cc5d3252bac0aeeec0c7",
+   "_sg_setup": "a7da31d64b5bc080de1262849ae1fef8de655bb87f3ce696dc0068a263421125",
+   "_sg_unlock": "d27d659aa545721ae797b1c6a88dd3a07b2498eff6f19c2e66efc9e9817b5b6f",
+   "_with_sg": "62812791640d8a521fbb031873e89beb53fe67c39fc05b7c36eb1600026ecfeb",
+   "bridge_answer": "b2607dc366f35dd603c38b434c15b0212b3b3d6488e3697f12b5f72406f97d89",
+   "bridge_files": "1780dc5408f6b24f2e14c4c5df180221ff87ecedc757c345510da1aa8b519b85",
+   "bridge_note": "dd7d926c3ab6d18d660ca460abc7124a73bbf7cdb3450d6a5b675a4e63f0ac0a",
+   "bridge_note_set": "031b5e163615314a55c7b5dc9e07a9cb7e02b354115f6bb4d4bae5c40d95485e",
+   "bridge_on": "d3cba53a755c56121c9814dceeabec07ce67989dba8871f6d347c591b698442b",
+   "bridge_paired": "245436651f2092a795ad488bdd46363f486f634dc8b3e38e3ded112595233dc7",
+   "bridge_ready": "33a285f8c5ea45cdd7053da4d5e7ebdb0739d623bc9c951c5872f0f9728b664a",
+   "bridge_restore": "403eaa3d389fd16b4f7a4d541356c7c39b0d1f68fcdd0b0e635f6ff6c5b80487",
+   "bridge_set": "808de68900cddeb249919c5c58961cbfe64bf0c5904ee7bde4dc852944f5d84b",
+   "bridge_view": "e45e8ed0467bc392aff9c03b969e872c20cde01560d2ef336e4572992e31a357",
+   "job_download_sg": "28522f574f21da690f8028da5f0e8af0d99eb204cbc91855d35af0f0dad0b6d0",
+   "job_pair_sg": "c19ccb1dc17fb2a3ee7edf3a705f714fbfb09994f22753deb79fa9e3d2f42df8",
+   "job_sg_own": "4e8f0dc11c2cfee1173f46dbe01e303d0236b27b371cb1dab94ad896de489d75",
+   "job_sg_ready": "809b4f38cd4b4d5c411845dba7a36e3a258db5432f08ea6002aeabd02e28d62b",
+   "job_sg_slot": "f1d0cb361b81974b1475b6cce08d27a5592bdb21f95a85748a05c93366492ce5",
+   "sg_open_signin": "f0e37363523b93cdb601bdc6f701494719d96846b620febb4c40ac697f5df70c",
+   "sg_sender": "424db03608075f6d2bd9fa586db5668df82671f3b02afaf30108454b68158d7d",
+   "sg_setup_view": "28d284a02755d7039d642fbd5e7d68a69f24f81a73fd1bd09c2fe4b83ed06482",
+   "sg_switch": "ae9dae41ca91dedc37b41a33edd3fce825671ffa6e4eb39a3206880112f4ee4b",
+   "_bridge_off": "67a0e0f02ee896a3359b38034047dde2d088289d8753123fc02e18a4724544de",
+   "_maskwheel_apply": "c89cd4734eea69e0680fdc9110162b34e91ced269e040222f03f526abdac8fb2",
+   "_npcwear_apply": "4bcc0eb08b544a0e6c97c58a590635336e4ac20ca2536454b4773889472e6dcf",
+   "_oe_npc_only": "52ae6261605f4761c41e5b996e49a57f3d2b5e2c334fc7342eafa909e57cd817",
+   "_sg_broken": "f4d51a0a43c489f31e161fca1d9642e025f4a2779c816a827f79da30f33166e8",
+   "maskwheel_read": "1395415e5f4d400d436c2387f62e4eeb55a588d61e2c6cfb4051a466619a2690",
+   "npc_pieces": "d077015bde8b45059e3b3496ca79d6f164fa127449095c0cb9167438583d4349",
+   "npcwear_read": "e53ff123f1403e0e316ca704a935244642d13284f9a13e0513aeac8c83c477ed"
   },
   "garlic.py": {
    "find_curl": "9f4ae5b3a803f60081dc3ce1fbe9eb4c4f56f411c21ffe58d8c5eba7b778e674"
@@ -3041,7 +3222,7 @@
    "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
    "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
    "kenton_held": "5eb9f4ac9c272a2116e1daf605e9b7fd64fb07982bb5295b0a201dd2eb70afee",
-   "npc_look_items": "277b554d90b2e7690e3a46296623203760eb6f92e857323c29f57f0403da3127",
+   "npc_look_items": "518a5fc78ad82cce215d0480d32063a9f7a923302865922c57ec0a703132c091",
    "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
    "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
    "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981",
@@ -3051,7 +3232,7 @@
    "outfits_shown": "965f9c2f27785a82711c38c899ee5bef0a4b69fc92da915e7c1f6d6953f0cefd"
   },
   "neon_outfits.py": {
-   "_allow_refusal": "187cd324660ed6b156655e3abff4ef711aa0ef8f3575f550497b760c9132e738",
+   "_allow_refusal": "2804268784c263a429a436aae2bd8e33708992dc254b294b0a7ba5de041eb3c1",
    "_block": "89488555df8d9d29b08106a109452802235ac84794d18e6180a7aa213dc1b922",
    "_blocked_after_sg": "2faa1f4c587d7b3119452ebdf9b6a3377c081b47769db5a922ae0dcd18727dd3",
    "_blocked_of": "6eef8fcb0698a6e38dbfad2e7e63fb585fa77a139c6b5ef2e2ea1ea80d21f5eb",
@@ -3110,7 +3291,7 @@
    "_part_names": "e6a87877d63379b40d45f3210f64104e033a12aedec5a14a63ea37709d3bc419",
    "_plain_of": "54b5020df6df2aefdfd427b14900c28e649d973e5468b97b133f922e11a1cd9c",
    "_plate_entry": "971aa325c74d5699c76b0b36da68a16243992574810cb5854161fc402d38de39",
-   "_plate_why_parts": "796e05637f67f3e459e6264bb2209b7ce5e97db513284d28767c7c48f19a5fa5",
+   "_plate_why_parts": "dadf416ac6682bd4a57202aed2dcb2e014bf9eabb4ec74cad0cfb54c74dc7094",
    "_police_data": "aa7f12a5f1650fed2d309dc742005da3302769eab0cc533ace9e06d502662d2b",
    "_preset_is": "9a92f1a87ddcdc8b7ad21c45b5274bb22e7a15f49af06d5e9928618289b077ac",
    "_row_name": "78ffa5642a9624f1ace7c1ec48c64c80b323b9793e7a34324a41217235acc9bf",
@@ -3159,6 +3340,25 @@
    [
     "import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
     "import same_user",
+    "import sgbridge",
+    "import sginstall",
+    "BRIDGE_OK = os.name == 'nt'",
+    "BRIDGE = {'stop': False, 'choice': None, 'g': None}",
+    "BRIDGE_FILE = DATA / 'sg_bridge.json'",
+    "SG_PASS = {'not_paired', 'console_rejected', 'power_timeout', 'no_gta_save', 'pair_failed', 'port_in_use', 'console_not_found',",
+    "'no_story_slot', 'sg_missing', 'sg_old', 'sg_open', 'sg_start', 'sg_gone', 'sg_layout', 'sg_check'}",
+    "SG_STAGES = {'connecting', 'need_power', 'reading_list', 'downloading', 'decrypting', 'encrypting', 'preparing', 'waiting_console',",
+    "'console_connected', 'transferring', 'pair_waiting_console', 'pair_reading', 'key_gate', 'key_queue_wait', 'key_rate_wait',",
+    "'key_retry', 'pair_key_retry', 'line_wait', 'waiting_receipts'}",
+    "SG_OLD = 'Download your saves from the PS5 again first, so nothing you played since is lost.'",
+    "_BRIDGE_SEEN = {'t': 0.0, 'v': None}",
+    "SG_SETUP = {'run': 0, 'step': None, 'got': None, 'total': None, 'code': None, 'until': None, 'error': None, 'link': None}",
+    "SG_SETUP_ONE = threading.Lock()",
+    "SG_GITHUB = 'https://github.com/NotHGM/save-garage'",
+    "SG_SETUP_ERRORS = {'sg_net', 'sg_release', 'sg_too_old', 'sg_signature', 'sg_hash', 'sg_disk', 'sg_install', 'sg_open', 'sg_missing',",
+    "'sg_old', 'sg_start', 'sg_gone'}",
+    "'/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on',     # ipv6_on: Windows asks on the PC",
+    "'/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github'}",
     "import completion as completion_tab",
     "try:",
     "import sgpics                         # 2026-12-10: pictures of clothes shown from savegarage.dev (engine/sgpics.py; the switch is there)",
@@ -3381,6 +3581,10 @@
    ],
    [
     "import bisect, hashlib, json, os, re, struct, sys",
+    "try:                   # 2026-12-16: other characters' clothes by code (lookup state 'npc', npc_not_kept); a build without it: as before",
+    "import npcindex",
+    "except ImportError:",
+    "npcindex = None",
     "LOOK_SETS = {'story': (10000, 20000), 'modded': (20000, 30000), 'costume': (30000, 40000)}",
     "ARMOUR = frozenset((0x03fc7fc1, 0x2a434c52, 0x39fc8baa, 0x3cb0712c, 0x4f08b5c2, 0x5c535057, 0x63eebfa8, 0x6ef3077f, 0x92501c6a,",
     "0xa51741f8, 0xaa9decef, 0xc07229a3, 0xcf6b169f, 0xe11d3a03))",
@@ -3426,7 +3630,9 @@
    ]
   ],
   "neon_vehicles.py": [
-   [],
+   [
+    "PLATE_TRIAL_WHY = ('not_parked', 'street_record', 'no_plate')"
+   ],
    [
     "import car_armour",
     "import car_editor",
@@ -3436,6 +3642,7 @@
     "NO_RIM_MODELS = frozenset(('rhino', 'swamp', 'eboost'))",
     "FEW_OWN = 8",
     "_PLATE_FULL = re.compile(r'[A-Z0-9 ]{8}')",
+    "PLATE_TRIAL_WHY = ('street_record', 'no_plate')",
     "NO_ARMOUR_CLASS = ('boat', 'bicycle', 'motorcycle', 'plane', 'helicopter')",
     "NO_ARMOUR = ('apc', 'rhino', 'mobilityscooter')",
     "AIR_GAME_WORDS = {'polmav': (0x63cbd1d8,), 'mallard': (0x05c29383,)}",

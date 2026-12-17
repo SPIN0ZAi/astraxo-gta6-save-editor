@@ -1,0 +1,12 @@
+/* 2026-12-16 Clothes of characters (Trial, ui/npcwear.js): the block under the Clothes page. No pictures: none exist that we may show. */
+.nw{margin-top:16px}
+.nw .nw-say{margin:0 0 10px;color:var(--ink)}
+.nw .nw-room,.nw .nw-why{margin:0 0 10px}
+.nw-fits{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.nw-fit{display:inline-flex;align-items:center;gap:8px}
+.nw-fit.on{border-color:var(--amber);box-shadow:0 0 0 1.5px var(--amber)}
+.nw-fit small{color:var(--muted);font-weight:600}
+.nw-glyph{position:relative;display:grid;place-items:center;height:64px;border-radius:13px;margin-bottom:6px;background:rgba(255,255,255,.05);color:var(--pc)}
+.nw-glyph .ico{width:30px;height:30px}
+.nw-card .mono{font-size:11px;opacity:.8}
+.nw-code .nw-say{margin:6px 0}

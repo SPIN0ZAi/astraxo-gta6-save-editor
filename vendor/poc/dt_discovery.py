@@ -54,6 +54,11 @@ def discover_routes(routes, timeout, port=1006):
                         response, address = sock.recvfrom(4096)
                     except BlockingIOError:
                         break
+                    except OSError:
+                        # Windows: an ICMP "port unreachable" for a search sent earlier comes back as WinError 10054
+                        # (ConnectionResetError) on this socket. It says nothing about the PS5: stop reading this socket
+                        # for now; the search goes on until its deadline (Save Garage 1.43.5 by NotHGM does the same).
+                        break
                     if response.startswith(b"HTTP/1.1"):
                         console = parse_response(response, address)
                         consoles[address[0]] = console

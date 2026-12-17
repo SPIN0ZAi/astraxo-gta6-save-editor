@@ -604,6 +604,14 @@ def part_options(w, nth=0, kits=None):
     return out
 
 
+def _kit_max(h):
+    try:
+        import world_127
+        return world_127.kit_max(h)
+    except ImportError:
+        return 3
+
+
 def finishes_of(w, kits=None):
     """The named finishes offered for weapon w: {kit: {'kit', 'id', 'name', 'game'}}: weapons.json's (FINISH_MOVES
     applied) minus those the game's rows put only under other weapons, plus every finish the game's rows put under w.
@@ -1133,7 +1141,9 @@ def offer(b, nth, kits=None, tested=None):
                       'kitTrial': bool(kit) and kit['trial'] and w['hash'] not in td['kits'],
                       'kitOk': (gun['kitOk'] if gun else False) if have else bool(kit),
                       'addable': not have and bool(kit) and ok, 'parts': parts if not have else [],
-                      'finishes': fins if (gun and gun['kits']) or (not have and kit) else []})
+                      'finishes': fins if (gun and gun['kits']) or (not have and kit) else [],
+                      # 1.2.7 (world_127 5.): the most kits a bulk add leaves on this gun, and the kits it holds now
+                      'kitMax': _kit_max(w['hash']), 'kits': len(gun['kits']) if gun else 0})
     return {'kind': 'weapons', 'inv': nth, 'version': cat['version'], 'ok': ok,
             'why': None if ok else 'catalog' if not (cat['ok'] and gk.ok) else 'layout',
             'items': len(st.reg), 'itemsMax': ITEMS_MAX, 'weapons': items}

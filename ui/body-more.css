@@ -1,0 +1,58 @@
+/* Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN */
+/* GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines. */
+/* 2026-12-16 Body Editor (Trial): its Tattoos tab (ui/body-tattoos.js), its codes (ui/body-share.js), its simple view */
+.bt-spin{display:inline-block;width:14px;height:14px;vertical-align:-2px}
+.bt-rows{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.bt-row{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 6px;border-radius:14px;background:var(--tile);border:1px solid var(--line)}
+.bt-row.is-add{border-color:rgba(255,120,181,.6);background:rgba(255,46,136,.1)}
+.bt-row.is-off{opacity:.72}
+.bt-row.is-off b{text-decoration:line-through;text-decoration-thickness:1px}
+.bt-mini{flex:none;width:44px;height:44px;border-radius:10px;overflow:hidden;background:radial-gradient(90% 80% at 50% 40%,#3a2170,#170c32)}
+.bt-mini>svg,.bt-mini .feature-pic,.bt-mini img{display:block;width:100%;height:100%}
+.bt-t{flex:1 1 120px;min-width:0;display:grid;gap:1px}
+.bt-t b{font:700 13.5px/1.25 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.bt-t small{font-size:12px;color:var(--faint)}
+.bt-t .bt-note{color:var(--ink-2)}
+.bt-row .bt-btn{flex:none;width:auto;margin:0;min-height:34px;padding:0 12px}
+.bt-row .bd-ibtn{flex:none}
+.bt-pic .tt-credit{position:absolute;left:6px;bottom:6px}
+.bt-zones{margin-top:10px}
+.bt-more{width:100%;margin:10px 0 0}
+/* codes */
+.bc-mine .ch-q{margin:0 0 8px}
+.bc-opts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 10px}
+.bc-opts:empty{display:none}
+.bc-sw{margin:0}
+.bc-out{margin:0 0 4px;padding:10px 12px;border-radius:12px;background:rgba(8,4,20,.45);border:1px solid var(--line);color:var(--ink);font-size:13px;line-height:1.5;overflow-wrap:anywhere;user-select:all}
+.bc-out.none{font-family:var(--font-ui);color:var(--faint);user-select:auto}
+.bc-in{display:block;width:100%;box-sizing:border-box;min-height:58px;resize:vertical;font-size:13px;line-height:1.45}
+.bc-got{margin:10px 0 0;padding:12px;border-radius:14px;background:rgba(255,46,136,.07);border:1px solid rgba(255,120,181,.4)}
+.bc-got-h{margin:0 0 8px}
+.bc-got-h b{font:800 15px/1.25 var(--font-ui);color:var(--ink);overflow-wrap:anywhere}
+.bc-got-h small{color:var(--faint)}
+.bc-got .bd-note{margin:8px 0}
+/* simple view: the big button to Advanced editing, and back */
+.bs-adv{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:12px 16px;border-radius:18px;cursor:pointer;color:var(--ink);
+  background:linear-gradient(100deg,rgba(255,46,136,.2),rgba(180,107,255,.22));border:1px solid rgba(255,120,181,.55);transition:background .15s,border-color .15s}
+.bs-adv:hover{background:linear-gradient(100deg,rgba(255,46,136,.32),rgba(180,107,255,.34));border-color:rgba(255,150,200,.85)}
+.bs-adv:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.bs-adv>svg{flex:none;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bs-adv>svg.bs-go{width:20px;height:20px;margin-left:auto;opacity:.8}
+.bs-adv b{display:block;font:800 16px/1.2 var(--font-display);letter-spacing:.02em}
+.bs-adv small{display:block;margin-top:2px;font-size:13px;color:var(--ink-2)}
+.bs-orig{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.bs-orig>span{flex:1 1 180px;min-width:0}
+.bs-orig b{display:block;font:700 14px/1.25 var(--font-ui);color:var(--ink)}
+.bs-orig small{display:block;font-size:12.5px;color:var(--faint)}
+.bs-orig .btn{flex:none}
+@media (max-width:560px){.bt-row{flex-wrap:wrap}.bt-t{flex-basis:calc(100% - 60px)}.bt-row .bt-btn{flex:1 1 auto}}
+@media (prefers-reduced-motion:reduce){.bs-adv{transition:none}}
+/* the switch at the top of Body and Hair: Simple view | Advanced editing */
+.bs-modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:rgba(8,4,20,.55);border:1px solid var(--line-2)}
+.bs-mode{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 12px;border-radius:12px;cursor:pointer;
+  font:800 14px/1.15 var(--font-ui);color:var(--muted);text-align:center;transition:background .15s,color .15s,box-shadow .15s}
+.bs-mode:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.bs-mode.on{color:#fff;background:linear-gradient(100deg,rgba(255,46,136,.3),rgba(180,107,255,.3));box-shadow:inset 0 0 0 1px rgba(255,120,181,.6),0 8px 20px -14px rgba(255,46,136,.9)}
+.bs-mode:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.bs-mode svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){.bs-mode{transition:none}}

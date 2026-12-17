@@ -1,0 +1,19 @@
+/* 2026-12-16 Mask wheel (Trial): the block under the Outfits page (ui/maskwheel.js) */
+.mw{margin-top:18px}
+.mw h4{margin:14px 0 6px;font-size:13px;color:var(--ink-2)}
+.mw .mw-tip{border-left:3px solid var(--cyan);padding:4px 10px;background:var(--cyan-soft);border-radius:0 6px 6px 0}
+.mw-who{display:flex;gap:6px;margin:8px 0}
+.mw-btn{font:inherit;font-size:13px;color:var(--ink);background:var(--tile-2,rgba(255,255,255,.06));border:1px solid var(--line-2);border-radius:8px;padding:5px 12px;cursor:pointer}
+.mw-btn:hover:not([disabled]){border-color:var(--pink-hi)}
+.mw-btn.on{border-color:var(--pink);background:var(--pink-soft)}
+.mw-btn[disabled]{opacity:.45;cursor:not-allowed}
+.mw-rows,.mw-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mw-row,.mw-offer{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line-2);border-radius:8px}
+.mw-row.mw-free{border-style:dashed}
+.mw-n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:var(--line-2)}
+.mw-name{flex:1;min-width:0}
+.mw-chip{font-style:normal;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--cyan);color:var(--cyan-hi)}
+.mw-chip.mw-new{border-color:var(--pink);color:var(--pink-hi)}
+.mw-chip.mw-warn{border-color:var(--orange);color:var(--orange)}
+.mw-full,.mw-none{color:var(--orange)}
+.mw-kept{display:block;color:var(--orange)}

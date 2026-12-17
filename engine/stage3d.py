@@ -466,6 +466,11 @@ def _car(h, x):
     mods = {}
     for k, m in rows:
         mods[k] = e = {'slot': m['slot'], 'pieces': _list(m.get('pieces'), PIECE, 60), 'hides': _list(m.get('hides'), NODE, 60)}
+        # 2026-12-16 (fit check): the body nodes the part takes only some triangles of (the factory bumper or hood inside the
+        # body); the page hides those on the joints hdcar.hides names, so a new part is not drawn over the old one
+        partly = _list(m.get('hides_partly'), NODE, 60)
+        if partly:
+            e['hides_partly'] = partly
         # 1.2.0: a piece that every option of one of the part's switches shows is always there, and garage3d.js does not know it:
         # the big half of a police light bar, the lamps of 1,700 parts (98 of 100 factory builds with such a part list it too)
         for w in (m['switches'] if isinstance(m.get('switches'), list) else [])[:40]:

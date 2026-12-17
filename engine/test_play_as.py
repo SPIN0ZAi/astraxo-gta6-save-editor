@@ -62,6 +62,12 @@ SEC_KEY = '$0x%08x' % P.SEC
 FILLED = (P.BASE, P.LOOK2, P.BOTH, P.MAIN)
 
 
+# 1.2.5 (money.worn_kits, Save Garage 1.58.0): All clothing leaves out the pieces of the outfit worn, so the wardrobe row's max
+# follows the worn outfit, which a look changes. That row may differ by its max alone (and stay a wardrobe row of that character).
+def ward_max_only(x, y):
+    return x['kind'] == y['kind'] == 'wardrobe' and x.get('inv') == y.get('inv') and {k for k in set(x) | set(y) if x.get(k) != y.get(k)} <= {'max', 'idx'}
+
+
 def check(ok, name, detail=''):
     (PASS if ok else FAIL).append(name)
     if not ok:
@@ -283,7 +289,7 @@ for h, p, b in saves():
             it2 = [x for x in scan1 if x['kind'] == 'playas']
             check(len(it2) == 1 and it2[0]['value'] == 1 and it2[0]['have'] == 48, 'scan after: the row says 1', (p, it2))
             other, other2 = [x for x in scan0 if x['kind'] != 'playas'], [x for x in scan1 if x['kind'] != 'playas']
-            diff = [(x['kind'], x.get('inv'), x.get('name')) for x, y in zip(other, other2) if x != y]
+            diff = [(x['kind'], x.get('inv'), x.get('name')) for x, y in zip(other, other2) if x != y and not ward_max_only(x, y)]
             check(len(other) == len(other2) and all(d[0] in ('presets', 'outfitwear', 'named') and d[1] == 0 for d in diff),
                   'scan after: no other row changes but Lucia’s outfit rows', (p, diff[:6]))
             if n_heavy <= 4:                     # the row's edges, on a few saves (each call is a whole scan)

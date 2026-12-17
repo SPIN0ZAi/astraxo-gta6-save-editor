@@ -33,6 +33,10 @@ GTA6 Save Editor 0.3.2, for a PS5 that opens its data port a moment late during 
 - `dt_backend.py`, download (`open_data_channel` is new; `download()` calls it instead of `DtChannel(host, 1005, ...)`): right after the power-button press the PS5 can still have its data port closed ("Preparing to transfer"), and the PC's connect was refused, so the download failed. A refused connect is now tried again every 0.3 s for up to 15 s, on the same address (on Windows a refused connect itself takes about 2 s, so that is about 7 tries), after GarlicTransfer's `open_data_channel` (commit 05f1483, which waits up to 120 s and also falls back from IPv6 to IPv4). Only the TCP connect is tried again: the PS5 and the key service see the same requests as before, one data connection and one key. Any other error, and the last refusal, end the download as before, with the same error. The wait is logged: `PS5 data port not open yet; trying again for up to 15 s`, then `PS5 data port open after N s (K tries)` or `PS5 data port still closed after N s (K tries); giving up`.
 - `dt_download.py`, `DtChannel`: an optional `sock`, a connection to the port that the caller made already (`open_data_channel`); without it the channel connects by itself as before.
 
+GTA6 Save Editor 1.2.7, Windows' ICMP answer during the PS5 search:
+
+- `dt_discovery.py`, `discover_routes`: on Windows a search sent to an address with nothing on UDP 1006 comes back as an ICMP "port unreachable", which the next read on that socket raises as WinError 10054 (`ConnectionResetError`). The search then ended with a Python error (the editor's `tool_failed`) instead of the PS5s found or none. Such an error now ends the reads of that socket for the moment, as `BlockingIOError` does; the search goes on until its time is up (as Save Garage 1.43.5 by NotHGM). The SRCH sent and the answers read are unchanged.
+
  The `local_worker` folder (helper payload for jailbroken consoles) is not included because this project does not use it.
 
 These files implement the PS5 Data Transfer protocol: discovery, pairing, download and upload.

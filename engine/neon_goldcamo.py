@@ -123,6 +123,21 @@ def owned_clothes(b):
     return out
 
 
+def _not_given_yet(b):
+    """1.2.7 (Save Garage 1.60.0 storyblock.py A GARMENT MARKED GIVEN, #381): the garments of a story set whose unlock state
+    follows the game's grant ('marks': Bird in the Hand's 5) while its mission is not recorded, or the records can not be
+    read. Every game-written save holds them at 0 then; a piece picked by hand keeps 0 too, so Save Doctor still sees it
+    as owned too early (at 15 it would read as given by the game)."""
+    try:
+        import save_doctor as sd
+        ents, secs, *_ = money._load(b)
+        done = sd._done_ids(ents, secs)
+    except Exception:
+        return frozenset()
+    return frozenset(it for s in sd.STORY_SETS if s.get('marks') and (done is None or sd.MISSION[s['gate']][0] not in done)
+                     for it in s[0] | s[1])
+
+
 def clothes_shown(before, out):
     """The garments a patch added (owned in `out`, not in `before`, either character) whose unlock-list state lacks a
     bit of 15 get state | 15. (new bytes, log); raises GoldCamoError, writing nothing."""
@@ -130,6 +145,7 @@ def clothes_shown(before, out):
     new = set()
     for nth, items in z.items():
         new |= items - a.get(nth, set())
+    new -= _not_given_yet(out)
     if not new:
         return out, []
     return set_owned(out, sorted(new))

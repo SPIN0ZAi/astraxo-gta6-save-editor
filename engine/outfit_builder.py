@@ -49,17 +49,21 @@ here that comes from the type word of the garment's own name, and from its reada
 a player's eye: denim shorts are shorts (not jeans), and a name that says plainly what the piece is wins over a type word that
 says less (_NAMED: a tank on a T-shirt model, a romper on a dress model).
 """
+import copy
 import hashlib
 import json
 import os
 import re
 import sys
+import threading
 
 import money as M
 import neon_outfits as N
+import outfit_catalog as OC
 import outfit_studio as ST
 from sgx import equip
 from sgx import featurelib as fl
+from sgx import gamewardrobeitems
 from sgx import garmentdrops
 from sgx import garmentfamilies as GF
 from sgx import garmentnames
@@ -69,6 +73,10 @@ from sgx import npcgarments
 from sgx import outfitdata as D
 from sgx import outfiteditor as OE
 from sgx import tryonpieces
+try:                                     # part A2 of Outfit Studio 2: the ways of wearing real saves prove (proof 'kind')
+    import wear_proof
+except ImportError:                      # an engine without it: no colour says proof
+    wear_proof = None
 
 WHO = ST.WHO
 CATS = (('tops', 'Tops'), ('bottoms', 'Bottoms'), ('shoes', 'Shoes'), ('hats', 'Hats & masks'), ('glasses', 'Glasses'),
@@ -239,7 +247,7 @@ def item_pics():
 
 def _look(h, g=None):
     """What never changes with the save, for one piece: {label, tone, rgb, guess, pic, cat, sub}. g: our catalogue's row."""
-    label = garmentnames.label(int(h, 16)) or ''
+    label = _label_of(h, g)
     v = GF.VARIANTS.get(h)
     tone = (v and v[1]) or ST._tone(label)
     if tone and not (v and v[1]):                                # the brackets of a readable name are not always a colour
@@ -254,6 +262,13 @@ def _look(h, g=None):
     cat, sub = ('other', 'more') if _not_clothes(h, label) else categorize(h, label)
     return {'label': label, 'tone': tone or None, 'rgb': v[3] if v and v[3] else None, 'guess': bool(v and v[1] and v[2] == 'derived'),
             'pic': pic, 'cat': cat, 'sub': sub}
+
+
+def _label_of(h, row=None):
+    """A piece's readable name: garmentnames', else (2026-12-16, catalog audit F2: Lucia's Bandana headband fe12bff8 and
+    Classic Foam Slides d6c55241, owned in 22 and 133 real saves, had no tile) our catalogue's or the game's item database's
+    name (outfit_catalog.fallback_name), else ''. row: our catalogue's row of it."""
+    return garmentnames.label(int(h, 16)) or OC.fallback_name(h, row) or ''
 
 
 def _name(label):
@@ -277,15 +292,25 @@ def _not_clothes(h, label):
 
 
 _STATIC = {}
+# 2026-12-16 (Outfit Studio 2): what is worked out once may be asked for by the app's warm-up thread (warm) and a request at
+# the same moment: the second caller waits for the first and takes its answer
+_LOCK = threading.RLock()
 
 
 def static(nth):
     """Character nth's styles, worked out once: {'tiles': [{k, name, cat, sub, words, npc, by, find, ids, slot (guessed from
-    its kind, hex or None)}], 'look': {id: _look}, 'own': {id: our catalogue's row}, 'other': ids of the tiles made for the
-    other character's body, 'only': ids of the tiles only an owner can wear, 'names': {id: its own name, where that says
-    more than its style's} (the three 2026-12-13: build's colour)}."""
+    its kind, hex or None), col (2026-12-16: its collections, outfit_catalog)}], 'look': {id: _look}, 'own': {id: our
+    catalogue's row}, 'other': ids of the tiles made for the other character's body, 'only': ids of the tiles only an owner
+    can wear, 'names': {id: its own name, where that says more than its style's} (the three 2026-12-13: build's colour)}."""
     if nth in _STATIC:
         return _STATIC[nth]
+    with _LOCK:
+        if nth not in _STATIC:
+            _STATIC[nth] = _static(nth)
+    return _STATIC[nth]
+
+
+def _static(nth):
     who = WHO[nth]
     own = {'%08x' % (g['item'] & 0xffffffff): g for g in N.garment_catalog(nth)}
     fams = {k: list(f[6]) for k, f in GF.FAMILIES.items() if f[0] == who}
@@ -301,7 +326,7 @@ def static(nth):
     whole, loose = {}, {}
     for k in sorted(fams):
         f = GF.FAMILIES.get(k)
-        name = (f and f[4]) or _name(garmentnames.label(int(fams[k][0], 16)) or '')
+        name = (f and f[4]) or _name(_label_of(fams[k][0], own.get(fams[k][0])))
         if re.match(r'[LJ]:[id][0-9a-f]{8}(:|$)', k):
             loose.setdefault(name, []).append(k)
         elif f and f[4]:
@@ -343,8 +368,13 @@ def static(nth):
             v = GF.VARIANTS.get(h)
             if v and v[5] and v[5] not in (look[h]['tone'] or '').lower():
                 find.add(v[5])
+        # 2026-12-16 (Outfit Studio 2): the plain words of its type its name lacks (a search for "balaclava" or "cargo"
+        # finds it), after the old words; and its collections
+        types = [type_word(h) for h in xs]
+        find = sorted(find) + [w for w in OC.plain_words(types, name) if w not in find]
         tiles.append({'k': k, 'name': name, 'cat': cat, 'sub': sub, 'words': [w for w in (f[5] if f else []) if w in MESH], 'ids': xs,
-                      'npc': bool(by) or any(h in items.TRY_ON for h in xs), 'by': by[:8], 'find': sorted(find), 'slot': None})
+                      'npc': bool(by) or any(h in items.TRY_ON for h in xs), 'by': by[:8], 'find': find, 'slot': None,
+                      'col': OC.collections(types, name)})
     # the slot of a piece no list gives one: that of its type, else of its sub category, when nearly all of them share it
     count = {}
     for t in tiles:
@@ -371,8 +401,7 @@ def static(nth):
     other = frozenset(h for h in every if lookcodes.body_of(int(h, 16)) not in (None, who))
     only = frozenset(h for h in every if N.owner_only(int(h, 16), nth))
     names = {h: n for t in tiles for h in t['ids'] for n in [_own_name(h, look[h]['label'], t['name'])] if n}
-    _STATIC[nth] = {'tiles': tiles, 'look': look, 'own': own, 'other': other, 'only': only, 'names': names}
-    return _STATIC[nth]
+    return {'tiles': tiles, 'look': look, 'own': own, 'other': other, 'only': only, 'names': names}
 
 
 def ids(who):
@@ -451,7 +480,7 @@ def build(b, nth, d=None, r=None):
     who = WHO[nth]
     out = {'cats': [{'id': k, 'n': n} for k, n in CATS], 'subs': {}, 'tiles': [], 'outfits': [], 'now': None, 'pieces': {}, 'bare': None,
            'tips': {'mask': [], 'armour': [], 'trunk': [], 'bare': []}, 'space': {'outfits': None, 'clothes': None, 'bytes': len(b)},
-           'states': [], 'ways': {}}
+           'states': [], 'ways': {}, 'collections': [], 'fit': OC.fit(nth)}
     if d.get('problem'):
         return out
     r = OE.read(b) if r is None else r
@@ -463,10 +492,11 @@ def build(b, nth, d=None, r=None):
     shown, model, guess = c.get('shown') or {}, c.get('modelStates') or {}, c.get('guessStates') or {}
     owned, worn, S, sg = set(c.get('owned') or []), {'%08x' % g for g in ev.worn}, static(nth), _sg(who)
     today = {v['id']: v for m in d['models'] for v in m['v']}
+    kind = ((getattr(wear_proof, 'KIND', None) or {}).get(who) or frozenset()) if wear_proof is not None else frozenset()
 
-    def colour(h):
-        """One colour of a tile, as the docstring says."""
-        g, L, v0 = int(h, 16), S['look'][h], today.get(h)
+    def colour(h, L=None):
+        """One colour of a tile, as the docstring says (2026-12-16: and a piece of 'pieces', L: its _look)."""
+        g, L, v0 = int(h, 16), L or S['look'][h], today.get(h)
         if v0:
             st, why = v0['state'], v0['why']
         else:
@@ -484,26 +514,40 @@ def build(b, nth, d=None, r=None):
         allow = why in ('unverified_garment', 'unowned_garment') and h not in DROPPED and ev.garment(g, int(st, 16), allow=True) == ['unwritten_garment']
         # 2026-12-13 (Trial, costume pieces): allow only where the Outfit editor's own check lets it in with Allow too
         # (app._oe_guard, lookcodes.stays_out): else that check's reason, as it would refuse it on saving
-        if allow and h in S['other'] and g not in ev.states and g not in ev.story_states:
+        other = h in S['other'] if h in S['look'] else _body_of(g) not in (None, who)
+        only = h in S['only'] if h in S['look'] else N.owner_only(g, nth)
+        if allow and other and g not in ev.states and g not in ev.story_states:
             e['why'], allow = 'not_compatible', False          # made for the other body (the game never put it on this one)
-        elif allow and h in S['only'] and h not in owned:
+        elif allow and only and h not in owned:
             e['why'], allow = 'hides_outfit', False            # only an owner can wear it: shown with that reason
+        # 2026-12-16 (Outfit Studio 2): lay, the two that may share one wardrobe slot (outfiteditor TIGHTS UNDER UNDERWEAR);
+        # proof 'kind', a way of wearing only its kind proves (wear_proof, part A2: the page says Trial); trial also for a
+        # piece the game's item database gives two slots (d6c55241, Classic Foam Slides)
         flags = {'code': row.get('code'), 'pic': L['pic'], 'guess': L['guess'], 'owned': h in owned, 'worn': h in worn,
                  'story': bool(row.get('story')) or g in M.STORY_GARMENTS, 'watch': g in M.LUXURY_WATCHES,
-                 'trial': bool(row.get('trial')) or h in items.TRY_ON, 'sg': h in sg, 'allow': allow,
-                 'name': allow and S['names'].get(h)}
+                 'trial': bool(row.get('trial')) or h in items.TRY_ON or h in TWO_SLOTS, 'sg': h in sg, 'allow': allow,
+                 'name': allow and S['names'].get(h), 'lay': OC.lay(h, OE.TIGHTS, OE.UNDIES),
+                 'proof': 'kind' if (g in kind or h in kind) and not why else None}
         e.update((k, x) for k, x in flags.items() if x)
         return e
 
-    subs = {}
+    subs, cols = {}, {}
     shy = {'%08x' % g for g in N.not_shown()}     # 2026-12-11 (Trial): never shown on the character by a console, never written
     shy |= set((getattr(tryonpieces, 'NOT_SHOWN', None) or {}).get(who) or ())    # Save Garage 1.57.0 no longer offers them: the
     # game drops them on the character (Vicki's dancer boots on Lucia, tryonpieces NOT_SHOWN, GitHub #263): no colour either
+
+    def keep(x):
+        """Not the other body's, never shown; 2026-12-16 (fit audit, rules.json other_body_model): nor a piece made on the
+        other body's model this character neither owns nor wears in this save (Lucia's nine piercings of Jason's model)."""
+        g = int(x['id'], 16)
+        return x['why'] != 'not_compatible' and x['id'] not in shy \
+            and not (x['id'] in S['other'] and x['id'] not in owned and g not in ev.states and g not in ev.story_states)
     for T in S['tiles']:
-        v = [x for x in map(colour, T['ids']) if x['why'] != 'not_compatible' and x['id'] not in shy]   # nor the other body's
+        v = [x for x in map(colour, T['ids']) if keep(x)]
         if not v:
             continue
         for key, slot, slot_guess, vs in _by_slot(T, v, ev.rowmap):
+            OC.number_tones(vs)                                          # 'Black', 'Black 2': never two the same
             x = {'k': key, 'name': T['name'], 'cat': T['cat'], 'sub': T['sub'], 'slot': ST._hex(slot) if slot is not None else None,
                  'place': ST._place(slot), 'words': T['words'], 'v': vs}
             if slot_guess:
@@ -512,22 +556,33 @@ def build(b, nth, d=None, r=None):
                 x['pic'] = vs[0]['pic']
                 for y in vs:
                     del y['pic']
-            x.update((k, T[k]) for k in ('npc', 'by', 'find') if T[k])
+            x.update((k, T[k]) for k in ('npc', 'by', 'find', 'col') if T.get(k))
+            for k in T.get('col') or ():
+                cols[k] = cols.get(k, 0) + 1
             subs.setdefault(T['cat'], set()).add(T['sub'])
             out['tiles'].append(x)
     out['subs'] = {k: [{'id': x, 'n': SUB_NAME[x]} for x in CAT_SUBS[k] if x in subs[k]] + ([{'id': 'more', 'n': 'Other'}] if 'more' in subs[k] else [])
                    for k, _ in CATS if subs.get(k, set()) - {'more'}}
+    out['collections'] = [{'id': k, 'n': n, 'c': cols[k]} for k, n in OC.COLLECTIONS if cols.get(k)]
 
     def kits(xs):
         return [[k['id'], k['state']] for k in xs or []]
     cur = c.get('current') or {}
+    ctx = _Ctx(ev, who, nth)
     for i, sl in enumerate(c.get('slots') or []):
         is_worn = sl['slot'] == cur.get('slot')
-        out['outfits'].append({'slot': sl['slot'], 'pos': i + 1, 'name': sl.get('labelName'), 'label': sl['label'], 'flag': sl['flag'],
-                               'kits': kits(sl.get('kits')), 'listed': sl.get('listed') is not False, 'worn': is_worn, 'empty': not sl.get('kits'),
-                               'unknown': bool(sl.get('unknown')), 'lock': 'worn' if is_worn else 'unknown' if sl.get('unknown') else None})
+        o = {'slot': sl['slot'], 'pos': i + 1, 'name': sl.get('labelName'), 'label': sl['label'], 'flag': sl['flag'],
+             'kits': kits(sl.get('kits')), 'listed': sl.get('listed') is not False, 'worn': is_worn, 'empty': not sl.get('kits'),
+             'unknown': bool(sl.get('unknown')), 'lock': 'worn' if is_worn else 'unknown' if sl.get('unknown') else None}
+        # 2026-12-16 (Outfit Studio 2, save audit 3): loose, the pieces a changed record of this place loses; once, its own
+        # record could not be written again once the place held something else
+        o['loose'] = ctx.loose(int(sl['slot'], 16), o['kits']) if o['kits'] else {}
+        if o['kits'] and o['listed'] and not o['lock']:
+            o['once'] = ctx.once(int(sl['slot'], 16), o['kits'], int(sl['label'], 16) if sl.get('label') else 0, sl['flag'] or 0)
+        out['outfits'].append(o)
     off = set(cur.get('takeOff') or [])
     out['now'] = {'slot': cur.get('slot'), 'kits': kits(cur.get('kits')), 'over': [{'id': h, 'off': h in off} for h in cur.get('wornElsewhere') or []]}
+    out['now']['loose'] = ctx.loose(None, out['now']['kits'])        # a change of what is worn is a copy into another place
     bare = c.get('barePreset')
     if bare:
         out['bare'] = {'kits': [list(k) for k in bare['kits']], 'label': bare['label'], 'flag': 0}
@@ -542,6 +597,11 @@ def build(b, nth, d=None, r=None):
              'slot': x.get('slot'), 'place': ST._place(int(x['slot'], 16) if x.get('slot') else None), 'cat': L['cat'], 'sub': L['sub'], 'pic': L['pic']}
         if h in sg:
             y['sg'] = True
+        # 2026-12-16 (Outfit Studio 2): why, allow, state, lay, proof and owned as a colour has them (why: the Outfit
+        # editor's first reason against it once the outfit is changed, null: none)
+        v = colour(h, L)
+        y.update({'why': v['why'], 'state': v['state']})
+        y.update((k, v[k]) for k in ('allow', 'lay', 'proof', 'owned') if v.get(k))
         out['pieces'][h] = y
     here = have | set(out['pieces'])
     for h, st in [(v['id'], v['state']) for x in out['tiles'] for v in x['v']] + [(h, None) for h in out['pieces']]:
@@ -560,7 +620,187 @@ def build(b, nth, d=None, r=None):
     out['states'] += [{'id': x, 'name': None} for x in sorted({x for xs in out['ways'].values() for x in xs} - known)]
     out['tips'] = {k: [h for h in r.get(n) or [] if h in here]
                    for k, n in (('mask', 'maskPieces'), ('armour', 'armourPieces'), ('trunk', 'trunkPieces'), ('bare', 'barePieces'))}
+    # 2026-12-16 (Outfit Studio 2): Save Garage 1.61.0's VEST TIP, HEAD TIP and PHOTO LOCK (outfit_catalog); photo and
+    # photoLabels are the same outfit labels (the page knows an outfit by its label)
+    out['tips'].update({'vest': sorted(h for h in here if OC.vest(h)), 'head': sorted(h for h in here if OC.head(h)),
+                        'photo': list(OC.PHOTO_LABELS), 'photoLabels': list(OC.PHOTO_LABELS)})
+    out['fit'] = OC.fit(nth)
     listed, n = [o for o in out['outfits'] if o['listed']], _items_count(inv, nth)
     out['space'] = {'outfits': {'used': sum(not o['empty'] for o in listed), 'max': len(listed)}, 'bytes': len(b),
-                    'clothes': None if n is None else {'used': n, 'max': sgmoney.item_cap(n), 'usual': sgmoney.ITEM_SEEN, 'owned': len(owned)}}
+                    'clothes': None if n is None else {'used': n, 'max': _cap(n), 'usual': sgmoney.ITEM_SEEN, 'seen': _SEEN, 'owned': len(owned)}}
     return out
+
+
+# 2026-12-16 (Outfit Studio 2, part B): the item list may grow to what the owner's PS5 itself wrote (outfit_room); an
+# engine without that module keeps Save Garage's own stop
+try:
+    import outfit_room as _room
+    _cap, _SEEN = _room.cap, _room.SEEN
+except ImportError:
+    _cap, _SEEN = sgmoney.item_cap, 7217
+# the pieces the game's item database gives several wardrobe slots (Save Garage gamewardrobeitems.NOT_OFFERED): Trial
+TWO_SLOTS = frozenset(h for h, x in gamewardrobeitems.NOT_OFFERED.items() if x[1] == 'garment' and 'several slots' in (x[3] or ''))
+
+
+def _body_of(g):
+    import lookcodes                     # loaded by static() already
+    return lookcodes.body_of(g)
+
+
+class _Ctx:
+    """For one character of one save (its OE._Evidence ev): the two things a place's record says beyond its pieces' own
+    reasons (2026-12-16, Outfit Studio 2; save audit 3: "a game-made outfit, once replaced, can never be written back",
+    84 of 717; live audit B6: a piece of what Lucia wears blocks saving after any change).
+
+    loose(si, kits): {piece: code} the Outfit editor refuses as soon as that record is changed: OE.check judges a changed
+      record's pieces with the not-owned rule's pass only for those the place's own record holds (outfiteditor KEPT PIECES;
+      si None: a copy into another place, as the page makes of what is worn), never for a whole game outfit the record
+      was (UNOWNED), and app._oe_guard's refusals (story_garment, hideout_watch, not_shown, an owner's piece not owned)
+      come on any write. Not judged here: app._oe_look (a character with another character's look on).
+    once(si, kits, label, flag): True when that record could not be written into place si again once the place held
+      something else: a piece, way of wearing, name or setting that only this record proves. Worked out on the evidence
+      less this record's own part (counts kept once a save), not by reading the save again per outfit.
+    """
+
+    def __init__(self, ev, who, nth):
+        self.ev, self.who, self.nth = ev, who, nth
+        self.owned = {g & 0xffffffff for g in ev.owned} if ev.inv_ok else set()
+        self.shy = {g & 0xffffffff for g in N.not_shown()}
+        self._n = None
+
+    def _guard(self, g, kept):
+        """app._oe_guard's code for piece g (int) without Allow, or None (kept: in the place's own record)."""
+        import lookcodes
+        only = N.owner_only(g, self.nth)
+        if g in self.shy:
+            return 'not_shown'
+        if not (g in M.STORY_GARMENTS or g in M.LUXURY_WATCHES or only):
+            return None
+        code = lookcodes.stays_out(self.who, self.ev if self.ev.inv_ok else None, self.owned, g)
+        if code is None and g not in self.owned and only:
+            code = 'hides_outfit'
+        return None if code == 'hides_outfit' and kept else code
+
+    def _codes(self, ev, g, s, whole):
+        return [x for x in ev.garment(g, s, False, whole) if x not in OE.ALLOWED_CODES]
+
+    def loose(self, si, kits):
+        ev, ks = self.ev, [(int(g, 16), int(s, 16)) for g, s in kits]
+        own = {g for g, _ in ev.recs.get(si, ((), 0, 0))[0]} if si is not None else set()
+        out = {}
+        for g, s in ks:
+            code = self._guard(g, g in own) or next(iter(self._codes(ev, g, s, g in own)), None)
+            if code:
+                out['%08x' % g] = code
+        return out
+
+    def _counts(self):
+        """The evidence's parts that one record can take away, counted once a save: (states (garment, state) -> records,
+        whole records -> count, labels -> count, the bundled and story parts, every record's kits for state_for)."""
+        if self._n is None:
+            ev, pairs, whole, kitsets, labels = self.ev, {}, {}, {}, {}
+            for slot, (kits, label, flag) in ev.recs.items():
+                if label:
+                    labels[label] = labels.get(label, 0) + 1
+                if slot in ev.unknown:
+                    continue
+                for g, s in kits:
+                    pairs[(g, s)] = pairs.get((g, s), 0) + 1
+                e = (tuple(kits), label, flag)
+                whole[e] = whole.get(e, 0) + 1
+                kitsets[frozenset(g for g, _ in kits)] = kitsets.get(frozenset(g for g, _ in kits), 0) + 1
+            bundled = {(int(g, 16), int(s, 16)) for o in OE.BUNDLED[self.who] for g, s in o['kits']}
+            fixed = OE._Evidence.__new__(OE._Evidence)            # the bundled and story outfits' whole records alone
+            fixed.whole, fixed.whole_kits = set(), set()
+            for o in OE.BUNDLED[self.who] + OE.STORY[self.who]:
+                OE._Evidence._add_whole(fixed, o, [(int(g, 16), int(s, 16)) for g, s in o['kits']])
+            # the states known_states has whatever the records say (outfiteditor _Evidence.known_states)
+            sure = set(equip.STATES) | {x for _, x in OE.PS5_SEEN[self.who]} | {x for v in ev.story_states.values() for x in v} \
+                | {x for _, sts in OE.wearstates.GAME[self.who].values() for x in sts} | {s for _, s in bundled}
+            self._n = (pairs, whole, kitsets, labels, bundled, fixed.whole, fixed.whole_kits, equip._records(ev.t, self.who), sure)
+        return self._n
+
+    def once(self, si, kits, label, flag):
+        ev = self.ev
+        pairs, whole, kitsets, labels, bundled, bwhole, bkits, recs, sure = self._counts()
+        rk, rl, rf = ev.recs.get(si, ((), 0, 0))
+        w = copy.copy(ev)                                         # the evidence with place si empty: only what it changes
+        w.recs = dict(ev.recs)
+        w.recs[si] = ((), 0, 0)
+        gone = set()
+        if si not in ev.unknown:
+            mine = {}
+            for p in rk:
+                mine[p] = mine.get(p, 0) + 1
+            gone = {p for p, k in mine.items() if pairs.get(p, 0) <= k and p not in bundled}
+            if gone:
+                w.states = {g: set(x) for g, x in ev.states.items()}
+                for g, s in gone:
+                    w.states[g].discard(s)
+                    if not w.states[g]:
+                        del w.states[g]
+                left = {s for x in w.states.values() for s in x}
+                w.known_states = ev.known_states - {s for _, s in gone if s not in left and s not in sure}
+            e = (tuple(rk), rl, rf)
+            if whole.get(e, 0) <= 1 and e not in bwhole:
+                w.whole = ev.whole - {e}
+            fs = frozenset(g for g, _ in rk)
+            if kitsets.get(fs, 0) <= 1 and fs not in bkits:
+                w.whole_kits = ev.whole_kits - {fs}
+        if rl and labels.get(rl, 0) <= 1 and rl != OE.GENERIC and rl not in OE.BUNDLED_LABELS:
+            w.labels = {k: x for k, x in ev.labels.items() if k != rl}
+        ks = [(int(g, 16), int(s, 16)) for g, s in kits]
+        whole_w = OE._whole(w, si, ks)
+        left = list(recs)                                         # equip.state_for's records, less this one's kits
+        for p in rk:
+            if p in left:
+                left.remove(p)
+        for g, s in ks:
+            if self._guard(g, False):
+                return True
+            codes = self._codes(w, g, s, g in whole_w)
+            if g in ev.states and g not in w.states and s not in w.story_states.get(g, ()) and (g, s) not in OE.PS5_SEEN[self.who] \
+                    and w.catalog(g) is not None and set(codes) <= {'unowned_garment', 'unknown_state'}:
+                # garment() asked equip.state_for, which reads this record from the save's text: its rule on the others
+                codes = [x for x in codes if x != 'unknown_state']
+                slot = equip._kit_slot(g, w.rowmap)
+                st = _state_for(left, self.who, g, slot, w.rowmap) if slot is not None else None
+                if st != s and w.family_state(g) != s and s not in w.game_states(g) and s not in w.kind_states(g):
+                    codes.append('unknown_state')
+            if codes:
+                return True
+        if OE.slot_clash([(g, equip._kit_slot(g, w.rowmap)) for g, _ in ks]):
+            return True
+        if label and label not in w.labels:
+            return True                                           # bad_label, or unknown_label the page never acknowledges
+        return bool(flag and (tuple(ks), label, flag) not in w.whole)
+
+
+def _state_for(recs, who, h, slot, rowmap):
+    """equip.state_for's answer (Save Garage, 1.53.0) on these records ([(kit, state)]) instead of the save's text."""
+    mine = {st for k, st in recs if k == h}
+    if len(mine) == 1:
+        return mine.pop()
+    if mine:
+        return None
+    seen = {st for k, st in recs if equip._kit_slot(k, rowmap) == slot} | {int(x, 16) for x in equip.STATES_SEEN_BY.get(who, {}).get(slot, {})}
+    if seen <= {equip.BASE} and equip.no_base(who, h):
+        return None
+    return equip.BASE if seen <= {equip.BASE} else None
+
+
+def warm():
+    """2026-12-16 (Outfit Studio 2, part B's warm-up thread): works out once what every first answer needs and no save
+    changes (both characters' styles, lookcodes' and neon_outfits' tables, the picture switch, Save Garage's kinds), so the
+    first Outfits > Create is not 20 s on a busy PC. Safe from a thread while a request does the same: static() waits for
+    the first caller; the rest are module tables Python's import lock or a plain memo keeps whole."""
+    for nth in (0, 1):
+        static(nth)
+    with _LOCK:
+        import lookcodes                 # noqa: F401 - its tables (ONE_BODY, sharecodes) are made on import
+        N.catalog()
+        N.not_shown()
+        for who in WHO:
+            _sg(who)
+            equip.kind_states(who, 0)
+        OC.head('00000000')

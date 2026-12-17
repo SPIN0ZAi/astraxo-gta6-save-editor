@@ -96,7 +96,7 @@ try:
     rc, t, w = tool('--code', 'look at this\n**%s**' % CAT, '--name', 'Test Cat', '--pic', PIC)
     check(rc == 0 and not w and 'id        lucia_test_cat (outfit %d)' % (FIRST + len(OLD[0][1]['presets'])) in t and 'Nothing was written' in t and '360 x 689' in t and 'LOOK AT THE CUT' not in t, 'A. an outfit: says its id, number, pieces and picture, writes nothing', (rc, t, w))
     rc, t, w = tool('--code', CAR, '--name', 'Test Dirt Bike', '--pic', WIDE)
-    check(rc == 0 and not w and 'id        test_dirt_bike' in t and 'Maibatsu Sanchez' in t and '640 x 360' in t, 'A. a car: the same', (rc, t, w))
+    check(rc == 0 and not w and 'id        test_dirt_bike' in t and 'car       Sanchez (motorcycle)' in t and '640 x 360' in t, 'A. a car: the same', (rc, t, w))
 
     # ---- B
     rc, t, w = tool('--code', CAT, '--name', 'Test Cat', '--pic', PIC, write=True)

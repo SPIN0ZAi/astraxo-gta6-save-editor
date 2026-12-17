@@ -957,6 +957,15 @@ check(unix_hidden == win_hidden, 'Mac/Linux app: the same built-in modules as th
 check(win_collect == {'cryptography'} and '--collect-all cryptography' in unix, 'Mac/Linux app: cryptography collected whole, as on Windows')
 check(win_exclude and mx and set(mx.group(1).split()) == win_exclude, 'Mac/Linux app: the same modules left out as on Windows (%s)' % ', '.join(sorted(win_exclude)),
       (sorted(win_exclude), mx and mx.group(1)))
+# 2026-12-16 (cars join): every data file of engine/neon goes into the build (a built editor without car_kept.json and
+# car_geometry.json refused 4,352 of 5,813 kept parts and had no fit numbers); tools/compare_build.py checks the same names
+neon_json = sorted(p.name for p in (ROOT / 'engine' / 'neon').glob('*.json'))
+check(neon_json and all(('engine/neon/' + n, 'engine/neon') in win_data for n in neon_json),
+      'every engine/neon/*.json is in the build list (%d)' % len(neon_json), [n for n in neon_json if ('engine/neon/' + n, 'engine/neon') not in win_data])
+_cb = text_of('tools/compare_build.py')
+_nf = re.search(r"\nNEON_FILES = \((.*?)\nNEON_PIC_DIRS", _cb, re.S)
+check(_nf and all("'%s'" % n in _nf.group(1) for n in neon_json), 'tools/compare_build.py NEON_FILES names every engine/neon/*.json',
+      [n for n in neon_json if not _nf or "'%s'" % n not in _nf.group(1)])
 missing = [a for a, _ in sorted(unix_data) if not (list(ROOT.glob(a)) if '*' in a else (ROOT / a).exists())]
 check(not missing, 'every data file of the build list is in the source tree', missing)
 for name in ('build_mac.sh', 'build_linux.sh'):

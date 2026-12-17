@@ -3,3 +3,9 @@ NOTICE-SaveGarage. Commit: 0962b68de5fd36df0a4a9c74e8023f5398702651 Version 1.57
 Found through Sidesave / GTA 6 Unlocks by JTA2K (github.com/Gabaniasty/sidesave).
 Copied by tools/vendor_savegarage.py: 128 modules, imports made relative, nothing else changed.
 engine/vehiclecode.py (outside engine/sgx) is a MODIFIED part of 1.56.0's engine/vehicleshare.py (its header lists what was changed); it reads the frozen tables in vehicleshare_data.py.
+Replaced by tools/vendor_savegarage.py --update with a newer version, commit bdf5ee11473de15ad15945500dda6b21f650323a Version 1.63.1: activities2.py, carddata.py, challenges.py, collectibles2.py, completiondata.py, rangerewards.py, reapply.py, socialposts.py, textlabels.py, vehicles_compendium.py; imports made
+relative, nothing else changed (each file's header names its commit).
+Added by tools/vendor_savegarage.py --add from a newer version, commit bdf5ee11473de15ad15945500dda6b21f650323a Version 1.63.1: encounters.py, missionbios.py, missions.py, progexport.py; imports made relative,
+nothing else changed.
+Replaced with a newer version, commit bdf5ee11473de15ad15945500dda6b21f650323a Version 1.63.1 (package player, 1.2.7): growth.py; its import made
+relative, nothing else changed (its header names its commit).

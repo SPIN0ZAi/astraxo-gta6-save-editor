@@ -298,6 +298,11 @@ def write(fn, data):
 CRASH = {'marshall': 'players report a crash when it spawns (Save Garage 1.56.0 CRASH_WARN_MODELS)',
          'pulsebike': 'players report a crash when it spawns (Save Garage 1.56.0 CRASH_WARN_MODELS)',
          'riot': 'players report a crash when it spawns (Save Garage 1.56.0 CRASH_WARN_MODELS)'}
+# 1.2.7: Save Garage 1.57.x CRASH_WARN_CALL (6d9e1293): players report a crash when ScooterBrothers delivers these (cause not
+# known there). Not the '19 and '07 Buffalo it also names: the owner's saves hold 22 of our '19 Buffalos parked in garages
+# (delivered and parked again), and the '07 report was of the police one only.
+CRASH.update({m: 'players report a crash when ScooterBrothers delivers it (Save Garage 1.57.x CRASH_WARN_CALL)'
+              for m in ('sandking_4dr', 'ganado', 'coquette', 'akane')})
 LEFT_OUT = {(0xb802dd46, 0xecb1223f): "Bret's Rebel: too big for a garage, it clips and explodes when the door opens (Save Garage #170)"}
 WITH_LOOKS_ONLY = ('caddy', 'caddy2', 'coquette4', 'esskey', 'infernus2', 'volatus')
 NEW_MODELS = ('asterope2', 'blast', 'blazer4', 'eboost', 'emperor', 'journey', 'jugular', 'mallard', 'minivan', 'nimbe', 'ragno',
